@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         치매 노트 for 랙시들
 // @namespace    promise-keeper.crack
-// @version      1.0.1
+// @version      1.1.3
 // @description  캐릭터 채팅에서 유저와 캐릭터의 약속, 미션을 찾아 투두리스트로 정리해요. 이야기 속 날짜 기준. PC·아이폰·갤럭시 지원.
 // @updateURL    https://raw.githubusercontent.com/makerrrr2123/promise-keeper/main/promise-keeper.user.js
 // @downloadURL  https://raw.githubusercontent.com/makerrrr2123/promise-keeper/main/promise-keeper.user.js
@@ -11,13 +11,17 @@
 // @grant        GM_setValue
 // @grant        GM.getValue
 // @grant        GM.setValue
+// @grant        GM_xmlhttpRequest
+// @grant        GM.xmlHttpRequest
+// @connect      script.google.com
+// @connect      script.googleusercontent.com
 // @noframes
 // ==/UserScript==
 
 (() => {
   'use strict';
-  const VERSION = '1.0.1';
-  const WHATS_NEW = '📅 이야기 속 날짜가 약속한 날이 되면 알려줘요 · 🧠 남은 약속을 AI한테 알려주기 · ⚙️ 백업·옮기기 (파일·코드·구글 드라이브) · ⏰ 지난 할 일 접기 · 👤 캐릭터별 보기 · 📌 상태창 🚩 행사(개막전 등)를 대사 속 날짜로 일정에 넣어요 · 📱 폰에서 더 가볍게, 목록 칸은 더 넓게';
+  const VERSION = '1.1.3';
+  const WHATS_NEW = '🎯 「냥철을 …만들어라」처럼 내 캐릭터가 대상인 퀘스트, 캐릭터끼리 한 명령은 내 미션에서 빼요 · 🏟️ 「내일 경기장에 코빼기 비추는 거 잊지 마라」처럼 오라고 한 말도 약속으로 넣어요 · 🙅 「내일 보자」 같은 헤어질 때 인사, 「다음엔 찾아갈게」 같은 막연한 말은 약속으로 안 넣어요 · ☁️ 구글 드라이브 연결: 폰·PC 할 일이 자동으로 맞춰져요 (⚙️ 설정) · ❓ 제목 옆 ? 에 기능 설명 · ✨ 입력 칸·설정 화면을 깔끔하게 · 📌 상태창 🚩 행사를 대사 속 날짜로 일정에 · 🧠 AI한테 알려주기 · 📅 그날 알림';
   if (window.__promiseKeeperLoaded) return;
   window.__promiseKeeperLoaded = true;
 
@@ -33,6 +37,8 @@
   const KEY_SEENVER = 'pk_seen_version_v1';
   const KEY_UNREAD = 'pk_unread_v1';
   const KEY_ALERT = 'pk_alerted_v1';
+  const KEY_DEL = 'pk_deleted_v1';
+  const KEY_DRIVE = 'pk_drive_v1';
   async function sget(key, def) {
     try {
       let v = null;
@@ -49,6 +55,26 @@
       if (typeof GM !== 'undefined' && GM.setValue) await GM.setValue(key, json);
       else if (typeof GM_setValue === 'function') GM_setValue(key, json);
     } catch {}
+  }
+
+  // 드라이브 주소·비밀번호는 사이트(크랙)가 읽을 수 없는 확장 저장소에만
+  async function sgetPriv(key, def) {
+    try {
+      let v = null;
+      if (typeof GM !== 'undefined' && GM.getValue) v = await GM.getValue(key, null);
+      else if (typeof GM_getValue === 'function') v = GM_getValue(key, null);
+      if (v != null) return typeof v === 'string' ? JSON.parse(v) : v;
+    } catch {}
+    try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : def; } catch { return def; }
+  }
+  async function ssetPriv(key, val) {
+    const json = JSON.stringify(val);
+    let ok = false;
+    try {
+      if (typeof GM !== 'undefined' && GM.setValue) { await GM.setValue(key, json); ok = true; }
+      else if (typeof GM_setValue === 'function') { GM_setValue(key, json); ok = true; }
+    } catch {}
+    try { if (ok) localStorage.removeItem(key); else localStorage.setItem(key, json); } catch {}
   }
 
   /* =========================================================
@@ -156,7 +182,7 @@
       date = d;
     }
 
-    let time = '';
+    let time = '', midnight = false;
     if ((m = text.match(REL_RE)) && base.time) {
       // "삼십 분 뒤에" → 이야기 속 지금 시각 + 30분
       const n = numOf(m[1]);
@@ -174,11 +200,13 @@
       else if (/점심|낮/.test(ap) && h < 6) h += 12;
       else if (!ap && h >= 1 && h <= 6) h += 12;
       if (/오전|아침|새벽/.test(ap) && h === 12) h = 0;
+      else if (/밤/.test(ap) && h === 12) { h = 0; midnight = true; } // 밤 12시 = 다음날 0시
       if (h <= 23 && min < 60) time = `${pad(h)}:${pad(min)}`;
     } else if ((m = text.match(/(\d{1,2}):(\d{2})/))) {
       time = `${pad(+m[1])}:${m[2]}`;
     }
     if (!date && time) date = base.time && time < base.time && !/오늘/.test(text) ? addDays(today, 1) : today; // 23:40에 "0400시" → 다음날
+    if (midnight && date) date = addDays(date, 1);
     return { date: date ? toDateStr(date) : '', time };
   }
 
@@ -186,6 +214,7 @@
     /에서\s?(?:다시\s|같이\s|함께\s|또\s)?(?:[가-힣]+\s)?(?:만나|보|봐|기다|봬|뵙|볼|만날|놀|먹|대기|합류|집결)/,
     /(?:으로|로)\s?(?:와|나와|올래|갈게|갈께|데리러|가자|이동|집결|침투|잠입)/,
     /에\s?(?:가자|갈래|가기로|놀러|잠입|침투|도착)/,
+    /에\s?(?:꼭\s|제때\s|늦지\s?말고\s|빨리\s|일찍\s)?(?:와|와라|와요|와야|나와|오세요|오는|나오는|코빼기|얼굴|낯짝|모습)/,
   ];
   const HERE = /^(이\s?장소|이곳|이\s?곳|여기|이\s?자리|요기)$/;
   const NOT_PLACE = /^(오늘|이따|내일|모레|글피|주말|저녁|점심|아침|밤|새벽|낮|오전|오후|다음|담주|이번|주|그럼|그리고|그래서|우리|같이|함께|꼭|진짜|그냥|내가|너|나|다시|또|결국|[월화수목금토일]요일|\d.*|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열|열한|열두|시|반|분|뒤|후)$/;
@@ -215,6 +244,7 @@
     event: { icon: '📌', name: '일정' },
   };
   const W = RE_WHEN_ANY.source;
+  const RE_COME = /(?:(?:코빼기|얼굴|낯짝|모습|꼴)(?:을|를|은|이라도|라도|\s?좀)?\s?(?:비추(?:는\s?거|도록|기로|세요|라)|비춰(?:라|요|줘)?(?![가-힣])|보여(?:라|줘|요)?(?![가-힣])|내밀(?:어라|어|도록|기로|는\s?거))|나타나(?:라|야|줘|요|기로)|(?:에|로|으로|까지)\s?(?:꼭\s|제때\s|늦지\s?말고\s|빨리\s|일찍\s)?(?:와(?:라|요|야|\s?줘|줘)?|오세요|오도록|올\s?거지|올래|나와(?:라|요|야|\s?줘|줘)?|나오세요)(?![가-힣])|(?:오는|나오는)\s?거\s?(?:잊지|까먹지|알지|맞지)|꼭\s?(?:와|와라|와요|와야|와줘|오세요|나와|나와라)(?![가-힣]))/;
   // 그 자체로 "만나는" 약속인 표현
   const RE_MEET_DIRECT = [
     /만나(?:자|요|기로|러\s?갈|러\s?와|줄래|줄게|볼래|볼까|는\s?거[다야])/,
@@ -223,6 +253,7 @@
     /(?<!업)데이트\s?(?:하자|할래|신청|가자|약속|하기로)/,
     new RegExp(`${W}[^.!?]{0,25}?(?:보자|봐요|봐|봬요|뵐게요|봅시다)(?![가-힣])`),
     /에서\s?기다릴(?:게|께|테니)/,
+    new RegExp(`${W}[^.!?]{0,30}?${RE_COME.source}`), // "내일 경기장에 코빼기 비추는 거 잊지 마라"
   ];
   // 약속이긴 한데 "누구와"인지 확인이 필요한 표현
   const RE_MEET_SOFT = [
@@ -261,16 +292,44 @@
   // 이 미션이 누구 건지: 'me' | 'other' | ''(모름 → 내 걸로 봄)
   const RE_OWNER = /([가-힣A-Za-z]{1,10})\s?(?:의|에게|한테|에게만)\s?(?:돌발\s?|긴급\s?|히든\s?|서브\s?|메인\s?)?(?:미션|퀘스트|임무|의뢰|지령|선택지|목표)/;
   const RE_CHOICE_HEAD = /^\s*\**\s*\[?\s*([가-힣A-Za-z]{1,10})\s?의\s?(?:선택지|선택)/;
-  function missionOwner(text, after, me) {
+  function missionOwner(text, after, me, before = [], speaker = '') {
     const m = text.match(RE_OWNER);
     if (m && !/^(시스템|돌발|긴급|히든|서브|메인|오늘|이번|다음|너|당신|우리|너희|모두|전원)$/.test(m[1])) return isMe(m[1], me) ? 'me' : 'other';
     if (/공략\s?대상/.test(text)) return 'other'; // 미연시: 공략 대상 = 유저 → 캐릭터가 받은 미션
+    // 내 캐릭터가 '대상'으로 나오면 캐릭터들한테 뜬 퀘스트: "냥철을 여자로 만들거나", "냥철은 사실 여자", "냥철의 비밀"
+    for (const m of text.matchAll(/([가-힣]{2,6}?)(을|를|은|는|의)\s?([가-힣]*)/g)) {
+      if (!isMe(m[1], me)) continue;
+      if (/[을를]/.test(m[2]) || (/[은는]/.test(m[2]) && /^(사실|원래|알고|진짜)/.test(m[3])) || (m[2] === '의' && /^(비밀|정체|성별|진실|약점|과거|진짜)/.test(m[3]))) return 'other';
+    }
+    if (before.some((l) => /공략\s?대상/.test(l))) return 'other'; // 같은 시스템 창 바로 위 줄에 "공략 대상" → 이 창은 캐릭터들 것
+    // 캐릭터가 대사로 한 반말 명령인데 나를 부르지 않음 → 캐릭터끼리 한 말 ("경기장 출입문부터 봉쇄해라")
+    if (speaker && !isMe(speaker, me) && !/^\s*\**\s*\[/.test(text) && !RE_MISSION_LABEL.test(text)
+      && !/(하라|십시오|할\s?것|하도록|목표는|임무는|임무다|임무야|명령|작전명|브리핑|의뢰)/.test(text)
+      && !/(?<![가-힣])(너|너희|당신|귀관|자네|여러분|용사|모험가)(?:들|가|는|도|를|의|에게|한테)?(?![가-힣])/.test(text)
+      && !me.some((n) => n && (text.includes(n) || (n.length >= 3 && text.includes(n.slice(-2)))))) return 'other';
     for (const l of after) { // 바로 뒤에 붙은 [OO의 선택지] 를 봄
       const c = l.match(RE_CHOICE_HEAD);
       if (c) return isMe(c[1], me) ? 'me' : 'other';
     }
     return '';
   }
+
+  // "내일 보자, 진." 같은 헤어질 때 인사: 날짜말 + 보자/봐 뿐, 시각·장소·할 일이 없음
+  const RE_SEE_W = RE_MEET_DIRECT[4];
+  const RE_SEE = /(?:보자|봐요|봐|봬요|뵐게요|봅시다)(?![가-힣])/g;
+  const RE_CLOCK = /(\d{1,2}\s?시|\d{1,2}:\d{2}|(?:열한|열두|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s?시(?![간작계장도키켜각선절즌])|오전|오후|새벽|아침|점심|저녁|밤|정오|자정|분\s?(?:뒤|후)|시간\s?(?:뒤|후))/;
+  const BYE_WORD = /^(그럼|그래|자|응|어|좋아|알았어|알겠어|이만|또|다시|잘|가|가라|푹|쉬어|들어가|조심히|안녕|에|엔|에는|도|에도|은|는|진짜|네|예|그럼요|그때|다들|모두|얘들아|애들아|여러분|너희|너희들)$/;
+  function isFarewell(s, me) {
+    if (!RE_SEE_W.test(s) || RE_CLOCK.test(s) || /(만나|약속|데리러|마중|기다릴|데이트|같이|함께|꼭|에서|앞)/.test(s)) return false;
+    const t = s.replace(/,\s*([가-힣A-Za-z]{1,6})\s*[.!?~…”"'’]*\s*$/, (m, n) => (/(에서|앞|으로|에|[가-힣]{2,}로)$/.test(n) ? m : ' ')) // 끝의 ", 진." 부르는 말
+      .replace(/^\s*[가-힣A-Za-z]{1,6}(?:아|야|씨|님)\s*,/, ' ')
+      .replace(new RegExp(W, 'g'), ' ').replace(RE_SEE, ' ')
+      .replace(/[^가-힣A-Za-z0-9\s]/g, ' ');
+    return t.split(/\s+/).every((w) => !w || BYE_WORD.test(w) || isMe(w, me));
+  }
+  // "다음엔 나 혼자 찾아갈 테니까", "언젠가 같이 밥이나 먹자" 처럼 날짜·시간·장소 없이 막연한 말
+  const RE_VAGUE = /(다음엔|다음에|담엔|담에|나중에|언젠가|조만간|언제\s?한\s?번|언제\s?또|기회\s?되면|시간\s?되면|또\s?언제)/;
+  const isVague = (s, prev) => RE_VAGUE.test(s) && !new RegExp(W).test(s) && !RE_CLOCK.test(s) && !/(에서|앞으로|앞에서)/.test(s) && !/(약속|꼭)/.test(`${prev || ''} ${s}`);
 
   function isMe(p, me) { return !!p && me.some((n) => n && (p === n || (p.length >= 2 && n.endsWith(p)) || p.endsWith(n))); }
 
@@ -306,6 +365,7 @@
     if (/(?<!업)데이트/.test(t)) return '데이트하기로 함';
     const cls = t.match(/(수업|강의|세미나|스터디|특강)/);
     if (cls) return `${cls[1]} 같이 듣기로 함`;
+    if (RE_COME.test(t)) return '오라고 함';
     let m = t.match(/([가-힣]+)기로\s?(?:했|한|하자|약속|된)/);
     if (m && !/^(하|만나)$/.test(m[1])) {
       const toks = t.slice(0, m.index).split(/\s+/).filter(Boolean).slice(-2).filter((w) => !DATE_WORD.test(w) && (/^(같이|함께)$/.test(w) || !/[에는은이가,.!?]$/.test(w)));
@@ -337,6 +397,7 @@
       const ro = (w) => w + (hasBatchim(w) && (w.charCodeAt(w.length - 1) - 0xac00) % 28 !== 8 ? '으로' : '로');
       return [it.who && josa(it.who, '이', '가'), it.place && ro(it.place), act].filter(Boolean).join(' ');
     }
+    if (act === '오라고 함') return [it.who && josa(it.who, '이', '가'), it.place && `${it.place}에`, act].filter(Boolean).join(' '); // 네이선이 경기장에 오라고 함
     const parts = [];
     if (it.place) parts.push(`${it.place}에서`);
     if (it.who) parts.push(act.startsWith('만나') ? josa(it.who, '을', '를') : josa(it.who, '과', '와'));
@@ -354,7 +415,7 @@
   }
   const SPEAKER_RE = /^\s*\**\s*([가-힣A-Za-z][가-힣A-Za-z0-9 ]{0,11}?)\s*\**\s*[ㅣ|│]\s*/;
   function speakerOf(text) { const m = text.match(SPEAKER_RE); return m ? m[1].trim() : ''; }
-  const splitSentences = (ko) => ko.replace(/[()]/g, ' ').split(/(?<=[.!?…~])\s+/).map((s) => s.replace(/^[*“”"']+|[*“”"']+$/g, '').trim()).filter(Boolean);
+  const splitSentences = (ko) => ko.replace(/[()]/g, ' ').split(/(?<=[.!?…~][*”"’']*)\s+/).map((s) => s.replace(/^[*“”"']+|[*“”"']+$/g, '').trim()).filter(Boolean);
 
   const RECENT = 60000; // 새 턴·열 때는 최근 대화 약 6만 자(20~30턴)만 읽음. 「다시 찾기」는 전체
   const recentLines = (limit) => { const out = []; for (const { text } of readBlocks(limit)) for (const l of text.split(/\n+/)) if (l.trim()) out.push(l); return out; };
@@ -421,7 +482,7 @@
       if (seen.has(k)) return;
       seen.add(k); out.push(it);
     };
-    const rejected = [];
+    const rejected = [], byes = [];
     // 📌 상태창 🚩 목표의 행사 이름 (예: "풋볼 개막전 준비" → 개막전). 대사에 날짜와 같이 나오면 일정으로 한 번만
     const goals = [];
     for (const l of lines) {
@@ -477,13 +538,16 @@
         if (mIdx.length) {
           const after = [];
           for (let k = li + 1; k < lines.length && after.length < 4; k++) { if (storyIn(lines[k])) break; if (lines[k].trim()) after.push(lines[k]); }
-          if (missionOwner(ko, after, me) !== 'other') push(missionItem(sents, mIdx, b, speaker, me)); // 캐릭터한테 뜬 미션은 뺌
+          const before = []; // 같은 시스템 창의 바로 위 [ ] 줄들
+          for (let k = li - 1; k >= 0 && before.length < 4; k--) { const t = lines[k].trim(); if (!t) continue; if (storyIn(lines[k]) || !/^\**\s*\[/.test(t)) break; before.push(t); }
+          if (missionOwner(ko, after, me, before, speaker) !== 'other') push(missionItem(sents, mIdx, b, speaker, me)); // 캐릭터한테 뜬 미션은 뺌
           else rejected.push(nk(ko));
         }
 
         // 🤝 유저↔캐릭터 약속
         sents.forEach((s, i) => {
           if (mIdx.includes(i) || s.length < 3 || s.length > 220) return;
+          if (isFarewell(s, me) || isVague(s, sents[i - 1])) { byes.push(nk(s)); return; } // 인사·막연한 말 → 약속 아님 (예전에 잘못 저장된 건 치우기)
           const chk = meetCheck(s, speaker, me);
           if (!chk) return;
           if (sents[i + 1] && RE_REFUSE.test(sents[i + 1])) return; // "내일 만나자고? 싫어."
@@ -504,7 +568,7 @@
       }
     }
     if (base) lastScanStory = base;
-    state.rejected = rejected;
+    state.rejected = rejected; state.byes = byes;
     state.candidates = out.reverse().slice(0, 60);
     const s = base || liveStory();
     if (s) saveStory(s);
@@ -553,8 +617,8 @@
     items: [], storyByRoom: {}, meByRoom: {}, dismissed: {},
     open: false, scope: 'room', cat: 'all',
     expandedId: null, editingId: null, draft: null, showDone: false,
-    candidates: [], rejected: [], theme: 'system', unread: {}, updated: '',
-    view: 'list', who: '', showPast: false, alerted: {},
+    candidates: [], rejected: [], byes: [], theme: 'system', unread: {}, updated: '',
+    view: 'list', who: '', showPast: false, alerted: {}, deleted: {}, drive: null, driveBusy: false, driveEdit: false,
   };
   async function load() {
     state.items = (await sget(KEY_ITEMS, [])).map((i) => ({ cat: 'meet', who: '', summary: '', ...i }))
@@ -566,8 +630,11 @@
     state.theme = await sget(KEY_THEME, 'system');
     state.unread = await sget(KEY_UNREAD, {});
     state.alerted = await sget(KEY_ALERT, {});
+    const old = Date.now() - 120 * 86400000; // 지운 기록은 넉 달만
+    state.deleted = Object.fromEntries(Object.entries(await sget(KEY_DEL, {})).filter(([, t]) => t > old));
+    state.drive = await sgetPriv(KEY_DRIVE, null);
   }
-  const persist = () => sset(KEY_ITEMS, state.items);
+  const persist = () => { schedulePush(); return sset(KEY_ITEMS, state.items); };
   function saveStory(s) {
     const k = roomKey(), cur = state.storyByRoom[k];
     if (cur && cur.date === s.date && cur.time === s.time) return;
@@ -738,28 +805,85 @@
     .gear { border: none; background: none; font-size: 17px; line-height: 1; cursor: pointer; padding: 4px 6px; border-radius: 8px; }
     .gear.on { background: rgba(0,0,0,.07); }
     .panel > .bar .ghost { font-size: 12.5px; padding: 9px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .tools { padding: 2px 2px 8px; }
-    .sec { margin: 10px 0 16px; }
-    .sec > b { display: block; font-size: 13px; margin-bottom: 6px; }
-    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-    .tbtn { border: 1px solid #e3e3e3; background: #fafafa; color: #333; border-radius: 10px; padding: 9px 8px; font-size: 12.5px; cursor: pointer; text-align: center; }
-    .tbtn.wide { grid-column: 1 / -1; }
-    .tools textarea { width: 100%; min-height: 64px; border: 1px solid #ddd; border-radius: 8px; padding: 8px; font-size: 16px; margin: 6px 0; resize: vertical; background: #fff; color: #222; }
-    .steps { margin: 4px 0 0; padding-left: 18px; font-size: 12px; color: #777; line-height: 1.6; }
     .pastbtn { color: #b07a00; }
+    /* 머리줄 */
+    .title { display: flex; align-items: center; gap: 6px; min-width: 0; }
+    .qbtn { flex: none; width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid #cfcfd6; background: none; color: #8a8a93; font-size: 11.5px; font-weight: 800; cursor: pointer; padding: 0; display: grid; place-items: center; line-height: 1; }
+    .back { border: none; background: none; color: inherit; font-size: 26px; line-height: 1; padding: 0 6px 3px 0; margin-left: -4px; cursor: pointer; }
+    /* 입력 칸: 높이·모서리·글자 크기 하나로 */
+    .form { background: #f6f6f8; border-radius: 16px; padding: 14px; margin: 10px 0 12px; display: grid; gap: 12px; }
+    .fhead { font-size: 14px; font-weight: 800; }
+    .fld { display: grid; gap: 6px; min-width: 0; }
+    .fld > span { font-size: 12px; font-weight: 700; color: #8a8a93; }
+    .grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+    .inp { display: block; width: 100%; min-width: 0; height: 44px; margin: 0; padding: 0 12px; border: 1px solid #e3e3e9; border-radius: 12px; background: #fff; color: #222; font-size: 16px; line-height: 42px; -webkit-appearance: none; appearance: none; }
+    .inp::placeholder { color: #b4b4bc; }
+    .inp:focus { outline: none; border-color: #ff8aa8; box-shadow: 0 0 0 3px rgba(255,92,138,.14); }
+    .inp::-webkit-date-and-time-value { text-align: left; margin: 0; }
+    .inp::-webkit-calendar-picker-indicator { opacity: .5; }
+    .catpick { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+    .catpick button { height: 40px; border-radius: 12px; border: 1px solid #e3e3e9; background: #fff; color: #555; font-size: 14px; cursor: pointer; padding: 0; }
+    .catpick button.on { border-color: #ff5c8a; background: #fff0f4; color: #d63364; font-weight: 800; }
+    .quote { font-size: 12.5px; color: #666; background: #fff; border: 1px dashed #e3e3e9; border-radius: 12px; padding: 10px 12px; line-height: 1.55; }
+    .quote span { display: block; font-size: 11px; font-weight: 800; color: #9a9aa3; margin-bottom: 2px; }
+    .btns { display: flex; gap: 8px; }
+    .btn { height: 44px; border: none; border-radius: 12px; font-size: 15px; font-weight: 700; cursor: pointer; padding: 0 16px; white-space: nowrap; }
+    .btn.pri { flex: 1; background: #ff5c8a; color: #fff; }
+    .btn.sec { flex: 1; background: #ececf0; color: #4a4a52; }
+    .btn.del { flex: none; background: none; color: #e5484d; padding: 0 8px; }
+    .btn.sm { flex: none; height: 32px; font-size: 13px; padding: 0 12px; border-radius: 9px; }
+    .btn[disabled] { opacity: .55; cursor: default; }
+    /* 설정·도움말: 회색 바탕 + 흰 카드 */
+    .panel.alt .body { background: #f3f3f6; }
+    .tools { padding: 0 0 6px; }
+    .card { background: #fff; border-radius: 16px; padding: 14px 14px 4px; margin-top: 10px; }
+    .ch { display: flex; align-items: center; gap: 8px; min-height: 24px; }
+    .ch b { font-size: 15px; font-weight: 800; margin-right: auto; }
+    .cdesc { margin: 4px 0 12px; font-size: 12.5px; color: #8a8a93; line-height: 1.5; }
+    .cnote { margin: 0 0 10px; font-size: 12px; color: #9a9aa3; line-height: 1.5; }
+    .duo { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; margin-bottom: 10px; }
+    .duo .btn { width: 100%; }
+    .row { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 6px 0; width: 100%; border: 0; border-top: 1px solid #f0f0f3; background: none; color: inherit; font: inherit; text-align: left; }
+    button.row { cursor: pointer; }
+    .row .lbl { flex: 1; min-width: 0; }
+    .row .lbl b { display: block; font-size: 14px; font-weight: 600; }
+    .row .lbl small { display: block; font-size: 12px; color: #9a9aa3; margin-top: 2px; line-height: 1.4; }
+    .row .seg { margin-left: 0; }
+    .chev { color: #b8b8c0; font-size: 20px; line-height: 1; }
+    .stat { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 700; color: #3a3a40; }
+    .stat i { width: 8px; height: 8px; border-radius: 50%; background: #34c759; }
+    .stat.off i { background: #c7c7cc; } .stat.bad i { background: #ff3b30; } .stat.busy i { background: #ffb020; }
+    .tlink { border: none; background: none; color: #d63364; font-weight: 700; font-size: 12.5px; cursor: pointer; padding: 4px 2px; }
+    .tlink.danger { color: #e5484d; justify-self: start; }
+    .warn { font-size: 12.5px; color: #c0392b; background: #fff1f0; border-radius: 10px; padding: 8px 10px; margin: -4px 0 12px; line-height: 1.5; }
+    .stack { display: grid; gap: 12px; padding: 2px 0 12px; }
+    .fold { border-top: 1px solid #f0f0f3; }
+    .fold summary { list-style: none; display: flex; align-items: center; min-height: 50px; font-size: 14px; font-weight: 600; cursor: pointer; }
+    .fold summary::-webkit-details-marker { display: none; }
+    .fold summary::after { content: '›'; margin-left: auto; color: #b8b8c0; font-size: 20px; transition: transform .15s; }
+    .fold[open] summary::after { transform: rotate(90deg); }
+    .steps2 { list-style: none; counter-reset: s; margin: 0; padding: 0 0 12px; display: grid; gap: 12px; }
+    .steps2 li { counter-increment: s; position: relative; padding-left: 30px; font-size: 13px; line-height: 1.65; color: #4a4a52; word-break: keep-all; }
+    .steps2 li::before { content: counter(s); position: absolute; left: 0; top: 1px; width: 21px; height: 21px; border-radius: 50%; background: #fff0f4; color: #d63364; font-size: 12px; font-weight: 800; display: grid; place-items: center; }
+    .ibtn { display: inline-flex; align-items: center; height: 28px; padding: 0 10px; border-radius: 8px; border: 1px solid #e3e3e9; background: #f6f6f8; color: #222; font-size: 12.5px; font-weight: 700; cursor: pointer; vertical-align: middle; }
+    .lock { font-size: 12px; color: #8a8a93; line-height: 1.55; padding: 10px 12px; background: #f6f6f8; border-radius: 10px; margin-bottom: 12px; }
+    .ver { text-align: center; font-size: 12px; color: #a3a3ab; padding: 16px 0 6px; }
+    .sw { position: relative; flex: none; width: 46px; height: 28px; border-radius: 14px; border: none; background: #d9d9de; cursor: pointer; padding: 0; transition: background .15s; }
+    .sw::after { content: ''; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); transition: transform .15s; }
+    .sw.on { background: #ff5c8a; } .sw.on::after { transform: translateX(18px); }
+    .hintro { margin: 0 0 4px; font-size: 13.5px; line-height: 1.7; color: #3a3a40; word-break: keep-all; }
+    .hitem { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 12px; padding: 12px 0; border-top: 1px solid #f0f0f3; }
+    .hitem .ic { width: 34px; height: 34px; border-radius: 11px; background: #fff0f4; display: grid; place-items: center; font-size: 17px; }
+    .hitem b { display: block; font-size: 14px; font-weight: 800; margin: 1px 0 4px; }
+    .hitem p { margin: 0; font-size: 13px; color: #55555d; line-height: 1.65; word-break: keep-all; }
+    .hitem p + p { margin-top: 4px; }
+    .hitem em { font-style: normal; font-weight: 800; color: #d63364; margin-right: 6px; font-size: 12px; }
+    .hitem .ex { display: block; margin: 6px 0 4px; font-size: 12px; background: #f6f6f8; border-radius: 8px; padding: 7px 10px; color: #444; line-height: 1.5; }
     .new { font-size: 10px; font-weight: 800; color: #fff; background: #ff5c8a; border-radius: 4px; padding: 1px 4px; margin-left: 6px; vertical-align: 1px; }
     .rowacts { flex: none; display: flex; gap: 0; margin-top: -2px; }
     .mini { border: none; background: none; cursor: pointer; font-size: 13px; padding: 3px 5px; color: #aaa; border-radius: 6px; }
     .mini:hover { background: rgba(0,0,0,.06); }
     .undo { margin-left: 12px; border: none; background: none; color: #ff8fb0; font-weight: 800; cursor: pointer; font-size: 13px; padding: 0; }
-    .form label { display: block; font-size: 12px; color: #777; margin: 8px 0 3px; }
-    .form input, .form textarea, .form select { width: 100%; border: 1px solid #ddd; border-radius: 8px; padding: 8px 10px; font-size: 16px; color: #222; background: #fff; }
-    .form textarea { min-height: 54px; resize: vertical; }
-    .form { border: 1px solid #eee; border-radius: 12px; padding: 4px 12px 12px; margin: 6px 0 10px; }
-    .two { display: flex; gap: 6px; } .two > div { flex: 1; min-width: 0; }
-    .btns { display: flex; gap: 6px; margin-top: 10px; }
-    .btns button { flex: 1; padding: 9px; border-radius: 8px; border: none; font-weight: 700; cursor: pointer; font-size: 14px; }
-    .ok { background: #ff5c8a; color: #fff; } .cancel { background: #eee; color: #555; }
     .hint { font-size: 12px; color: #999; margin: 4px 0 4px; line-height: 1.5; }
     .sel-pop { position: fixed; pointer-events: auto; background: #222; color: #fff; border: none; border-radius: 999px;
       padding: 8px 14px; font-size: 13px; font-weight: 700; box-shadow: 0 4px 14px rgba(0,0,0,.3); cursor: pointer; white-space: nowrap; }
@@ -778,10 +902,6 @@
     :host(.dark) .pill { background: #2b2b30; border-color: #3a3a40; color: #d0d0d6; }
     :host(.dark) .pill.on { background: #ececf1; color: #1f1f23; border-color: #ececf1; }
     :host(.dark) .ghost { border-color: #46464d; color: #c4c4cb; }
-    :host(.dark) .form { border-color: #333; }
-    :host(.dark) .form label { color: #a3a3ad; }
-    :host(.dark) .form input, :host(.dark) .form textarea, :host(.dark) .form select { background: #2b2b30; border-color: #3a3a40; color: #ececf1; }
-    :host(.dark) .cancel { background: #34343a; color: #d0d0d6; }
     :host(.dark) .grip { background: #48484f; }
     :host(.dark) .mini { color: #8d8d96; } :host(.dark) .mini:hover { background: rgba(255,255,255,.08); }
     :host(.dark) .day .tag { background: #4a2333; color: #ff9dbb; } :host(.dark) .day .tag.past { background: #333338; color: #9a9aa3; }
@@ -793,9 +913,26 @@
     :host(.dark) .filters { border-bottom-color: #2f2f35; } :host(.dark) .filters .sep { background: #3a3a40; }
     :host(.dark) .foot { border-top-color: #33333a; } :host(.dark) .foot button { color: #c4c4cb; } :host(.dark) .foot button + button { border-left-color: #2f2f35; }
     :host(.dark) .gear { color: #e2e2e6; } :host(.dark) .gear.on { background: rgba(255,255,255,.1); }
-    :host(.dark) .tbtn { background: #2b2b30; border-color: #3a3a40; color: #e2e2e6; }
-    :host(.dark) .tools textarea { background: #2b2b30; border-color: #3a3a40; color: #ececf1; }
-    :host(.dark) .steps { color: #a3a3ad; } :host(.dark) .pastbtn { color: #e0b44c; }
+    :host(.dark) .pastbtn { color: #e0b44c; }
+    :host(.dark) .panel.alt .body { background: #151518; }
+    :host(.dark) .card { background: #232328; }
+    :host(.dark) .cdesc, :host(.dark) .cnote, :host(.dark) .row .lbl small, :host(.dark) .ver, :host(.dark) .fld > span { color: #9a9aa3; }
+    :host(.dark) .row, :host(.dark) .fold, :host(.dark) .hitem { border-top-color: #303036; }
+    :host(.dark) .stat { color: #d8d8de; }
+    :host(.dark) .steps2 li, :host(.dark) .hitem p, :host(.dark) .hintro { color: #c9c9d0; }
+    :host(.dark) .steps2 li::before, :host(.dark) .hitem .ic { background: #3a2430; color: #ff9dbb; }
+    :host(.dark) .ibtn, :host(.dark) .lock, :host(.dark) .hitem .ex { background: #2e2e34; border-color: #3a3a40; color: #dcdce2; }
+    :host(.dark) .form { background: #27272c; }
+    :host(.dark) .inp { background: #1b1b1f; border-color: #3a3a40; color: #ececf1; color-scheme: dark; }
+    :host(.dark) .inp::placeholder { color: #6f6f78; }
+    :host(.dark) .catpick button { background: #1b1b1f; border-color: #3a3a40; color: #c9c9d0; }
+    :host(.dark) .catpick button.on { background: #3a2430; border-color: #ff5c8a; color: #ff9dbb; }
+    :host(.dark) .quote { background: #1b1b1f; border-color: #3a3a40; color: #b8b8c0; }
+    :host(.dark) .btn.sec { background: #34343a; color: #dcdce2; }
+    :host(.dark) .warn { background: #3a1f1f; color: #ffb4ab; }
+    :host(.dark) .sw { background: #48484f; } :host(.dark) .sw.on { background: #ff5c8a; }
+    :host(.dark) .qbtn { border-color: #55555d; color: #a3a3ad; }
+    :host(.dark) .tlink { color: #ff8fb0; } :host(.dark) .tlink.danger { color: #ff7b7b; }
   `));
 
   const fab = el('button', { class: 'fab', title: '치매 노트 (Alt+P)', 'aria-label': '치매 노트' });
@@ -987,7 +1124,7 @@
   /* ---------- 💾 백업·옮기기 ---------- */
   const BK_START = '-----치매노트 백업 시작-----', BK_END = '-----치매노트 백업 끝-----';
   const backupJSON = () => JSON.stringify({ app: 'chimae-note', v: 1, version: VERSION, exportedAt: new Date().toISOString(),
-    items: state.items, storyByRoom: state.storyByRoom, meByRoom: state.meByRoom, dismissed: state.dismissed, theme: state.theme });
+    items: state.items, storyByRoom: state.storyByRoom, meByRoom: state.meByRoom, dismissed: state.dismissed, deleted: state.deleted });
   function readableTxt() {
     const byRoom = {};
     for (const i of state.items) (byRoom[i.room] = byRoom[i.room] || []).push(i);
@@ -1021,9 +1158,9 @@
     if (!d || d.app !== 'chimae-note' || !Array.isArray(d.items)) throw new Error('not a backup');
     return d;
   }
-  async function importBackup(text) {
-    let d;
-    try { d = parseBackup(text); } catch { toast('치매 노트 백업이 아니에요'); return false; }
+  // 합치기: 지금 것은 그대로 두고, 백업에만 있는 것과 더 최근에 고친 것만 들어옴. 다른 기기에서 뺀 건 여기서도 뺌
+  async function mergeBackup(d) {
+    for (const [id, t] of Object.entries(d.deleted || {})) if (!(state.deleted[id] >= t)) state.deleted[id] = t;
     const byId = new Map(state.items.map((i) => [i.id, i]));
     const keyIn = (i) => i.room + '|' + (i.srcKey || keyOf(i));
     const look = (i) => JSON.stringify([i.cat, i.date, i.time, i.place, i.who, i.summary, i.memo, !!i.done]); // 내용이 같으면 안 바꿈
@@ -1031,23 +1168,164 @@
     let added = 0, newer = 0;
     const take = [];
     for (const it of d.items) {
-      if (!it || !it.id || !CATS[it.cat] || !it.room) continue;
+      if (!it || !it.id || !CATS[it.cat] || !it.room || state.deleted[it.id]) continue;
       const cur = byId.get(it.id) || byKey.get(keyIn(it));
-      if (!cur) { take.push([null, it]); added++; byKey.set(keyIn(it), it); }
-      else if (cur !== it && look(it) !== look(cur) && (it.updatedAt || 0) > (cur.updatedAt || cur.createdAt || 0)) { take.push([cur.id, it]); newer++; }
+      if (!cur) { take.push([null, it]); added++; byKey.set(keyIn(it), it); continue; }
+      if (cur === it) continue;
+      if (look(it) !== look(cur) && (it.updatedAt || 0) > (cur.updatedAt || cur.createdAt || 0)) { take.push([cur.id, it]); newer++; }
+      else if (cur.id !== it.id && it.id < cur.id) { byId.delete(cur.id); cur.id = it.id; byId.set(cur.id, cur); } // 같은 약속은 같은 이름표로 (기기끼리 계속 바꿔 쓰지 않게)
     }
-    if (!added && !newer) { toast('이미 다 들어 있어요'); return false; }
-    if (!confirm(`백업에서 할 일 ${d.items.length}개를 찾았어요.\n새로 ${added}개, 더 최근에 고친 것 ${newer}개를 합칠까요?\n(지금 있는 할 일은 지워지지 않아요)`)) return false;
-    for (const [oldId, it] of take) { delete it.isNew; if (oldId) byId.delete(oldId); byId.set(it.id, it); }
+    for (const [oldId, it] of take) {
+      delete it.isNew;
+      if (oldId) { byId.delete(oldId); if (oldId < it.id) it.id = oldId; }
+      byId.set(it.id, it);
+    }
     for (const [room, keys] of Object.entries(d.dismissed || {})) state.dismissed[room] = [...new Set([...(state.dismissed[room] || []), ...keys])];
     for (const [room, v] of Object.entries(d.meByRoom || {})) if (v && !state.meByRoom[room]) state.meByRoom[room] = v;
     for (const [room, v] of Object.entries(d.storyByRoom || {})) if (v && !state.storyByRoom[room]) state.storyByRoom[room] = v;
-    // 다른 기기에서 뺀 자동 항목은 여기서도 빼기 (직접 넣거나 고친 건 그대로)
-    state.items = [...byId.values()].filter((i) => !(i.srcKey && !i.manual && !i.edited && (state.dismissed[i.room] || []).includes(i.srcKey)));
-    await persist(); await sset(KEY_DISMISS, state.dismissed); await sset(KEY_ME, state.meByRoom); await sset(KEY_STORY, state.storyByRoom);
-    toast(`합쳤어요 · 새로 ${added}개${newer ? `, 고친 것 ${newer}개` : ''}`);
+    const all = [...byId.values()];
+    state.items = all.filter((i) => !state.deleted[i.id] && !(i.srcKey && !i.manual && !i.edited && (state.dismissed[i.room] || []).includes(i.srcKey)));
+    const gone = all.length - state.items.length;
+    if (added || newer || gone) await persist();
+    await sset(KEY_DEL, state.deleted); await sset(KEY_DISMISS, state.dismissed); await sset(KEY_ME, state.meByRoom); await sset(KEY_STORY, state.storyByRoom);
+    return { added, newer, gone };
+  }
+  async function importBackup(text) {
+    let d;
+    try { d = parseBackup(text); } catch { toast('치매 노트 백업 파일이 아니에요'); return false; }
+    const r = await mergeBackup(d);
+    toast(r.added || r.newer || r.gone ? `합쳤어요 · 새로 ${r.added}개${r.newer ? `, 고친 것 ${r.newer}개` : ''}` : '이미 다 들어 있어요');
     return true;
   }
+  function saveFile() {
+    const name = backupName('txt'), text = readableTxt();
+    if (isMobile() && canShareFiles()) shareFile(name, text, 'text/plain'); else downloadFile(name, text, 'text/plain');
+  }
+
+  /* ---------- ☁️ 구글 드라이브: 내 구글 계정의 작은 스크립트를 거쳐 내 드라이브에 파일 하나로 ---------- */
+  const GAS_CODE = [
+    '// 📧 치매 노트 저장소 — 이 스크립트는 내 구글 계정 안에서만 돌아요.',
+    '// 치매 노트가 보내는 할 일 목록을 내 드라이브 「치매노트-백업.json」 에 넣고 꺼내 줘요.',
+    '// ✏️ 바로 아래 따옴표 안 글자를 내 비밀번호로 고치세요. 치매 노트 ⚙️ 설정에도 똑같이 넣어요.',
+    "const MY_PASSWORD = '이-글자를-내-비밀번호로';",
+    "const FILE_NAME = '치매노트-백업.json';",
+    '',
+    'function doPost(e) {',
+    '  let req;',
+    "  try { req = JSON.parse(e.postData.contents); } catch (err) { return out_({ ok: false, error: 'bad-request' }); }",
+    "  if (MY_PASSWORD === '이-글자를-내-비밀번호로') return out_({ ok: false, error: 'secret-not-set' });",
+    "  if (req.secret !== MY_PASSWORD) return out_({ ok: false, error: 'wrong-secret' });",
+    '  const lock = LockService.getScriptLock();',
+    '  lock.waitLock(15000);',
+    '  try {',
+    "    const found = DriveApp.searchFiles(\"title = '\" + FILE_NAME + \"' and trashed = false\");",
+    '    const file = found.hasNext() ? found.next() : null;',
+    "    if (req.action === 'ping') return out_({ ok: true, app: 'chimae-note', hasFile: !!file });",
+    "    if (req.action === 'load') return out_({ ok: true, data: file ? file.getBlob().getDataAsString('UTF-8') : '' });",
+    "    if (req.action === 'save') {",
+    "      const text = String(req.data || '');",
+    "      if (text.indexOf('\"app\":\"chimae-note\"') < 0) return out_({ ok: false, error: 'bad-data' });",
+    '      if (file) file.setContent(text); else DriveApp.createFile(FILE_NAME, text, MimeType.PLAIN_TEXT);',
+    '      return out_({ ok: true });',
+    '    }',
+    "    return out_({ ok: false, error: 'unknown-action' });",
+    '  } finally { lock.releaseLock(); }',
+    '}',
+    '',
+    "function doGet() { return out_({ ok: true, app: 'chimae-note' }); }",
+    '',
+    'function out_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }',
+    '',
+  ].join('\n');
+  const RE_GAS = /^https:\/\/script\.google\.com\/(?:a\/[^/]+\/)?macros\/s\/[\w-]+\/exec\/?$/;
+  const saveDrive = () => ssetPriv(KEY_DRIVE, state.drive);
+  function gasCall(body, cfg = state.drive) {
+    const payload = JSON.stringify({ ...body, secret: cfg.secret });
+    const viaFetch = () => fetch(cfg.url, { method: 'POST', body: payload, headers: { 'Content-Type': 'text/plain;charset=utf-8' }, redirect: 'follow' })
+      .then((r) => r.text()).then((t) => { try { return JSON.parse(t); } catch { throw new Error('bad-response'); } });
+    const gx = (typeof GM !== 'undefined' && GM.xmlHttpRequest) || (typeof GM_xmlhttpRequest === 'function' ? GM_xmlhttpRequest : null);
+    if (!gx) return viaFetch().catch((e) => { throw e.message === 'bad-response' ? e : new Error('network'); });
+    return new Promise((resolve, reject) => {
+      try {
+        gx({ method: 'POST', url: cfg.url, data: payload, headers: { 'Content-Type': 'text/plain;charset=utf-8' }, timeout: 25000,
+          onload: (r) => { try { resolve(JSON.parse(r.responseText)); } catch { reject(new Error('bad-response')); } },
+          onerror: () => viaFetch().then(resolve, () => reject(new Error('network'))),
+          ontimeout: () => reject(new Error('timeout')) });
+      } catch { viaFetch().then(resolve, () => reject(new Error('network'))); }
+    });
+  }
+  function driveErrMsg(e) {
+    const m = String((e && e.message) || e || '');
+    if (m === 'wrong-secret') return '비밀번호가 안 맞아요. 구글 스크립트 MY_PASSWORD 에 적은 글자와 똑같이 넣어주세요.';
+    if (m === 'secret-not-set') return '구글 스크립트의 비밀번호(MY_PASSWORD)를 아직 안 고쳤어요. 고치고 저장한 뒤 배포를 새로 해주세요.';
+    if (m === 'bad-response') return '구글 쪽 답을 못 읽었어요. 배포할 때 누가 쓸 수 있는지를 「모든 사용자」로 골랐는지 봐주세요.';
+    if (m === 'network' || m === 'timeout') return '연결이 안 돼요. 인터넷이나 웹 앱 주소를 확인해 주세요.';
+    return `드라이브 연결에 문제가 있어요 (${m})`;
+  }
+  const sigOf = (items, del) => items.map((i) => `${i.id}:${i.updatedAt || i.createdAt || 0}${i.done ? 'd' : ''}`).sort().join(',') + '|' + Object.keys(del || {}).sort().join(',');
+  let driveChain = Promise.resolve(), syncing = false, pushTimer = 0;
+  // 받아서 합치고 → 내 쪽에 더 있는 게 있으면 올림
+  function driveSync(manual, forcePush) {
+    if (!state.drive) return Promise.resolve(null);
+    const run = driveChain.then(async () => {
+      if (!state.drive) return null;
+      state.driveBusy = true; refreshTools();
+      syncing = true;
+      try {
+        const res = await gasCall({ action: 'load' });
+        if (!res || !res.ok) throw new Error((res && res.error) || 'fail');
+        let r = { added: 0, newer: 0, gone: 0 }, remote = '';
+        if (res.data) { const d = parseBackup(res.data); r = await mergeBackup(d); remote = sigOf(d.items, d.deleted); }
+        let pushed = false;
+        if (forcePush || sigOf(state.items, state.deleted) !== remote) {
+          const w = await gasCall({ action: 'save', data: backupJSON() });
+          if (!w || !w.ok) throw new Error((w && w.error) || 'fail');
+          pushed = true;
+        }
+        state.drive.last = Date.now(); state.drive.err = ''; await saveDrive();
+        if (r.added || r.newer || r.gone) render();
+        if (manual) toast(r.added || r.newer || r.gone ? `☁️ 맞췄어요 · 새로 ${r.added}개${r.newer ? ` · 고친 것 ${r.newer}개` : ''}${r.gone ? ` · 뺀 것 ${r.gone}개` : ''}` : pushed ? '☁️ 드라이브에 올렸어요' : '☁️ 이미 똑같아요');
+        return { ...r, pushed };
+      } catch (e) {
+        if (state.drive) { state.drive.err = driveErrMsg(e); await saveDrive(); }
+        if (manual) toast('☁️ ' + driveErrMsg(e), null, 5000);
+        return null;
+      } finally { syncing = false; state.driveBusy = false; refreshTools(); }
+    });
+    driveChain = run.catch(() => {});
+    return run;
+  }
+  function schedulePush() { // 바뀌고 8초 조용하면 올림
+    if (syncing || !state.drive || !state.drive.auto) return;
+    clearTimeout(pushTimer);
+    pushTimer = setTimeout(() => { pushTimer = 0; driveSync(false); }, 8000);
+  }
+  function refreshTools() { if (state.open && state.view === 'tools') render(); }
+  async function driveConnect(url, secret) {
+    url = String(url || '').trim(); secret = String(secret || '').trim();
+    if (!RE_GAS.test(url)) { toast('웹 앱 주소는 https://script.google.com/macros/s/…/exec 모양이에요', null, 4000); return false; }
+    if (!secret) { toast('비밀번호를 넣어주세요'); return false; }
+    const cfg = { url, secret, auto: state.drive ? state.drive.auto !== false : true, last: 0, err: '' };
+    try {
+      const r = await gasCall({ action: 'ping' }, cfg);
+      if (!r || !r.ok) throw new Error((r && r.error) || 'fail');
+    } catch (e) { toast('☁️ ' + driveErrMsg(e), null, 5000); return false; }
+    state.drive = cfg; state.driveEdit = false; await saveDrive();
+    const res = await driveSync(false, true);
+    toast(res ? `☁️ 연결됐어요${res.added ? ` · 드라이브에서 ${res.added}개 가져왔어요` : ''}` : '☁️ 연결은 됐는데 맞추다가 문제가 생겼어요', null, 3500);
+    return true;
+  }
+  async function driveTest() {
+    try { const r = await gasCall({ action: 'ping' }); if (!r || !r.ok) throw new Error((r && r.error) || 'fail'); state.drive.err = ''; await saveDrive(); toast(r.hasFile ? '☁️ 연결 잘 돼요 · 드라이브에 백업 파일이 있어요' : '☁️ 연결 잘 돼요 · 아직 백업 파일은 없어요'); }
+    catch (e) { state.drive.err = driveErrMsg(e); await saveDrive(); toast('☁️ ' + state.drive.err, null, 5000); }
+    render();
+  }
+  async function copyGas() {
+    try { await navigator.clipboard.writeText(GAS_CODE); toast('스크립트 글을 복사했어요 · 2번으로 가세요', null, 3500); }
+    catch { downloadFile('치매노트-구글스크립트.txt', GAS_CODE, 'text/plain'); }
+  }
+  const ago = (t) => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? '방금' : m < 60 ? `${m}분 전` : m < 1440 ? `${Math.round(m / 60)}시간 전` : `${Math.round(m / 1440)}일 전`; };
+
   const picker = el('input', { type: 'file', accept: '.json,.txt,application/json,text/plain', hidden: true });
   picker.addEventListener('change', async () => {
     const f = picker.files && picker.files[0]; picker.value = '';
@@ -1067,13 +1345,16 @@
     const room = roomKey();
     const known = new Set([...state.items.filter((i) => i.room === room).map((i) => i.srcKey || keyOf(i)), ...(state.dismissed[room] || [])]);
     const before = state.items.length;
+    const still = new Set(state.candidates.map(srcKeyOf)); // 지금 규칙으로도 찾아지는 건 그대로
     state.items = state.items.filter((i) => {
-      if (i.room !== room || i.cat !== 'mission' || !i.srcKey || i.edited) return true;
+      if (i.room !== room || !i.srcKey || i.edited || i.manual) return true;
+      if (i.cat === 'meet') { const t = nk(i.text); return still.has(i.srcKey) || !state.byes.some((r) => r.length >= 3 && t.endsWith(r)); }
+      if (i.cat !== 'mission') return true;
       const core = nk(missionCore(i.text || i.summary || ''));
       return !(core.length >= 6 && state.rejected.some((r) => r.includes(core)));
     });
     const cleaned = before - state.items.length;
-    if (cleaned) { await persist(); if (!quiet) toast(`미션이 아닌 것 ${cleaned}개를 뺐어요`); }
+    if (cleaned) { await persist(); if (!quiet) toast(`잘못 찾은 것 ${cleaned}개를 뺐어요`); }
     let n = 0;
     for (const c of state.candidates.slice().reverse()) { // 오래된 대화부터
       const k = srcKeyOf(c);
@@ -1093,10 +1374,12 @@
     const room = it.room, k = it.srcKey || keyOf(it);
     state.items = state.items.filter((x) => x.id !== it.id);
     (state.dismissed[room] = state.dismissed[room] || []).push(k); // 다시 찾아도 안 들어오게
+    state.deleted[it.id] = Date.now(); sset(KEY_DEL, state.deleted); // 폰·PC 맞출 때 다른 기기에서도 빠지게
     await persist(); await sset(KEY_DISMISS, state.dismissed);
     render();
     toast('뺐어요', { label: '되돌리기', fn: async () => {
       state.items.push(it);
+      delete state.deleted[it.id]; sset(KEY_DEL, state.deleted);
       state.dismissed[room] = (state.dismissed[room] || []).filter((x) => x !== k);
       await persist(); await sset(KEY_DISMISS, state.dismissed);
       render();
@@ -1107,19 +1390,22 @@
   function render() {
     updateBadge();
     if (panel.hidden) return;
+    if (state.view === 'tools' && shadow.activeElement && shadow.activeElement.matches('input')) return; // 주소 치는 중엔 안 다시 그림
     const keep = panel.querySelector('.body')?.scrollTop || 0, keepView = state.view;
     const st = state.storyByRoom[roomKey()];
     panel.replaceChildren(...[
       el('div', { class: 'grip' }),
       el('div', { class: 'head' },
-        el('div', { class: 'title' }, '📧 치매 노트'),
+        state.view === 'list'
+          ? el('div', { class: 'title' }, '📧 치매 노트', el('button', { class: 'qbtn', title: '도움말', 'aria-label': '도움말', onclick: () => { state.view = 'help'; render(); } }, '?'))
+          : el('div', { class: 'title' }, el('button', { class: 'back', 'aria-label': '뒤로', onclick: () => { state.view = 'list'; render(); } }, '‹'), state.view === 'tools' ? '설정' : '치매 노트 쓰는 법'),
         state.view === 'list' && el('span', { class: 'seg scope', role: 'radiogroup', 'aria-label': '보기 범위' },
           ...[['room', '이 대화'], ['all', '전체 방']].map(([k, t]) => el('button', { class: state.scope === k ? 'on' : '', role: 'radio', 'aria-checked': String(state.scope === k),
             onclick: () => { state.scope = k; render(); } }, t))),
-        el('button', { class: 'gear' + (state.view === 'tools' ? ' on' : ''), title: '설정·백업', 'aria-label': '설정·백업', onclick: () => { state.view = state.view === 'tools' ? 'list' : 'tools'; render(); } }, '⚙️'),
+        state.view === 'list' && el('button', { class: 'gear', title: '설정', 'aria-label': '설정', onclick: () => { state.view = 'tools'; render(); } }, '⚙️'),
         el('button', { class: 'x', 'aria-label': '닫기', onclick: (e) => { e.stopPropagation(); toggle(false); } }, '×'),
       ),
-      el('div', { class: 'info' },
+      state.view === 'list' && el('div', { class: 'info' },
         el('span', { class: 'st', title: st ? `이야기 속 오늘: ${fmtDateFull(st.date, st.off)} ${st.time || ''} ${st.loc || ''}` : '' },
           st ? `📖 ${fmtDateShort(st.date, st.off)}${st.time ? ' ' + st.time : ''}${st.loc ? ' · ' + st.loc : ''}` : '📖 상태창 날짜 없음 · 실제 날짜 기준'),
         el('button', { class: 'me', title: '내 캐릭터 이름 (눌러서 고치기)', onclick: async () => {
@@ -1128,7 +1414,7 @@
         state.meByRoom[roomKey()] = v.trim(); await sset(KEY_ME, state.meByRoom);
         render();
       } }, `🙋 ${meRaw() || '내 캐릭터 이름 넣기'}${state.meByRoom[roomKey()] || !meRaw() ? '' : ' (자동)'} ✏️`)),
-      state.updated && el('div', { class: 'notice' },
+      state.updated && state.view === 'list' && el('div', { class: 'notice' },
         el('div', { class: 'nh', onclick: () => { state.noticeOpen = !state.noticeOpen; render(); } },
           el('b', {}, `🎉 v${VERSION} 업데이트 · 새 기능 ${state.noticeOpen ? '▾' : '▸'}`),
           el('button', { class: 'nx', 'aria-label': '알림 닫기', onclick: (e) => { e.stopPropagation(); state.updated = ''; sset(KEY_SEENVER, VERSION); updateDot(); render(); } }, '×')),
@@ -1141,7 +1427,8 @@
         el('button', { title: '남은 약속·미션을 채팅 입력창에 넣어요', onclick: () => remind(upcomingOf(roomKey())) }, '🧠 AI한테 알려주기')),
     ].filter(Boolean));
     const body = panel.querySelector('.body');
-    if (state.view === 'tools') renderTools(body); else renderTodo(body);
+    panel.classList.toggle('alt', state.view !== 'list');
+    if (state.view === 'tools') renderTools(body); else if (state.view === 'help') renderHelp(body); else renderTodo(body);
     if (keepView === state.view && keep) body.scrollTop = keep;
     placePanel();
   }
@@ -1169,36 +1456,98 @@
       ...whos.map((w) => el('button', { class: 'pill' + (state.who === w ? ' on' : ''), onclick: () => { state.who = w; render(); } }, w))];
   }
 
-  // ⚙️ 설정·백업 화면
+  // ⚙️ 설정 화면
   function renderTools(body) {
-    const code = el('textarea', { placeholder: '다른 기기에서 복사한 백업 코드를 여기에 붙여넣기' });
-    const share = canShareFiles();
+    const dv = state.drive;
+    const urlIn = el('input', { class: 'inp', type: 'url', inputmode: 'url', placeholder: 'https://script.google.com/macros/s/…/exec', autocomplete: 'off', spellcheck: 'false', autocapitalize: 'off' });
+    const pwIn = el('input', { class: 'inp', type: 'password', placeholder: '구글 스크립트에 적은 비밀번호', autocomplete: 'off' });
+    urlIn.value = (dv && dv.url) || ''; pwIn.value = (dv && dv.secret) || '';
+    const connectBtn = el('button', { class: 'btn pri', onclick: async () => { connectBtn.disabled = true; connectBtn.textContent = '확인하는 중…'; await driveConnect(urlIn.value, pwIn.value); connectBtn.disabled = false; render(); } }, dv ? '다시 연결' : '연결하기');
+    const stat = !dv ? el('span', { class: 'stat off' }, el('i'), '연결 안 됨')
+      : state.driveBusy ? el('span', { class: 'stat busy' }, el('i'), '맞추는 중…')
+      : dv.err ? el('span', { class: 'stat bad' }, el('i'), '문제 있음')
+      : el('span', { class: 'stat' }, el('i'), '연결됨');
+    const card = (...kids) => el('div', { class: 'card' }, ...kids);
+    const row = (title, sub, right) => el('div', { class: 'row' }, el('div', { class: 'lbl' }, el('b', {}, title), sub && el('small', {}, sub)), right);
     body.append(el('div', { class: 'tools' },
-      el('div', { class: 'sec' }, el('b', {}, '🎨 테마'),
-        el('span', { class: 'seg', role: 'radiogroup', 'aria-label': '테마', style: 'margin-left:0' },
+      card(
+        el('div', { class: 'ch' }, el('b', {}, '☁️ 구글 드라이브'), stat, dv && el('button', { class: 'tlink', onclick: driveTest }, '연결 확인')),
+        el('p', { class: 'cdesc' }, '폰과 PC에서 같은 할 일을 보게 맞춰줘요. 백업은 내 구글 드라이브에만 저장돼요.'),
+        dv && dv.err && el('div', { class: 'warn' }, dv.err),
+        dv && !state.driveEdit && el('div', { class: 'duo' },
+          el('button', { class: 'btn pri', disabled: state.driveBusy, onclick: () => driveSync(true, true) }, '드라이브에 저장'),
+          el('button', { class: 'btn sec', disabled: state.driveBusy, onclick: () => driveSync(true, false) }, '드라이브에서 받기')),
+        dv && !state.driveEdit && row('알아서 맞추기', dv.last ? `노트를 열면 받고, 할 일이 바뀌면 저장해요 · ${ago(dv.last)} 맞춤` : '노트를 열면 받고, 할 일이 바뀌면 저장해요',
+          el('button', { class: 'sw' + (dv.auto !== false ? ' on' : ''), role: 'switch', 'aria-checked': String(dv.auto !== false), 'aria-label': '알아서 맞추기',
+            onclick: async () => { dv.auto = dv.auto === false; await saveDrive(); render(); if (dv.auto) driveSync(false); } })),
+        dv && !state.driveEdit && el('button', { class: 'row link', onclick: () => { state.driveEdit = true; render(); } }, el('div', { class: 'lbl' }, el('b', {}, '연결 정보 고치기')), el('span', { class: 'chev' }, '›')),
+        (!dv || state.driveEdit) && el('div', { class: 'stack' },
+          el('label', { class: 'fld' }, el('span', {}, '웹 앱 주소'), urlIn),
+          el('label', { class: 'fld' }, el('span', {}, '비밀번호'), pwIn),
+          el('div', { class: 'btns' }, dv && el('button', { class: 'btn sec', onclick: () => { state.driveEdit = false; render(); } }, '취소'), connectBtn),
+          dv && el('button', { class: 'tlink danger', onclick: async () => {
+            if (!confirm('구글 드라이브 연결을 끊을까요?\n드라이브에 있는 백업 파일은 그대로 남아요.')) return;
+            state.drive = null; state.driveEdit = false; await ssetPriv(KEY_DRIVE, null); render(); toast('연결을 끊었어요');
+          } }, '연결 끊기')),
+        el('details', { class: 'fold', open: !dv },
+          el('summary', {}, '🔧 내 구글에 저장소 만들기 · 처음 한 번'),
+          el('p', { class: 'cnote' }, '구글이 무료로 주는 작은 스크립트를 내 계정에 하나 올려두면, 치매 노트가 그걸 통해 드라이브에 저장해요. PC에서 하면 편해요.'),
+          el('ol', { class: 'steps2' },
+            el('li', {}, el('button', { class: 'ibtn', onclick: copyGas }, '스크립트 글 복사'), ' — 저장소 역할을 하는 짧은 글이 복사돼요. 복사가 안 되는 브라우저면 .txt 파일로 받아져요.'),
+            el('li', {}, el('b', {}, 'script.google.com'), ' 에 들어가 ', el('b', {}, '새 프로젝트'), '를 만들고, 빈 화면에 있던 글은 지운 뒤 복사한 글을 붙여넣어요.'),
+            el('li', {}, '둘째 줄쯤 ', el('b', {}, 'MY_PASSWORD'), " 의 따옴표 안 글자를 내 비밀번호로 고치고 저장해요 (Ctrl+S)."),
+            el('li', {}, el('b', {}, '배포'), ' 버튼 → ', el('b', {}, '새 배포'), ' → 종류는 ', el('b', {}, '웹 앱'), '. 실행하는 사람은 ', el('b', {}, '나'), ', 쓸 수 있는 사람은 ', el('b', {}, '모든 사용자'), '로 고르고 배포해요.'),
+            el('li', {}, '구글이 "확인되지 않은 앱"이라고 하면 내가 방금 만든 스크립트라서 그래요. 내 계정 → ', el('b', {}, '고급'), ' → 프로젝트로 이동 → ', el('b', {}, '허용'), '.'),
+            el('li', {}, '마지막에 나오는 ', el('b', {}, '웹 앱 URL'), '(끝이 /exec)을 위 주소 칸에, 3번 비밀번호를 비밀번호 칸에 넣고 ', el('b', {}, '연결하기'), '.')),
+          el('p', { class: 'cnote' }, '📱 폰은 1~5번이 필요 없어요. PC에서 만든 주소와 비밀번호만 넣으면 돼요 (카톡 「나와의 채팅」으로 보내 두면 편해요).'),
+          el('div', { class: 'lock' }, '🔒 할 일은 내 드라이브의 「치매노트-백업.json」 한 파일에만 들어가고, 다른 곳으로는 안 보내요. 주소와 비밀번호를 아는 사람은 내 할 일을 볼 수 있으니 남에게 보내지 마세요.'))),
+      card(
+        el('div', { class: 'ch' }, el('b', {}, '📁 파일로 옮기기')),
+        el('p', { class: 'cdesc' }, `드라이브 없이 옮기거나 따로 보관할 때 써요. 지금 할 일 ${state.items.length}개.`),
+        el('div', { class: 'duo' },
+          el('button', { class: 'btn sec', onclick: saveFile }, '파일로 저장'),
+          el('button', { class: 'btn sec', onclick: () => picker.click() }, '파일 불러오기')),
+        el('p', { class: 'cnote' }, '불러오면 지금 할 일은 그대로 두고 합쳐요. 폰에서 저장을 누르면 공유 창이 떠요 (파일 앱·카톡·드라이브).')),
+      card(
+        el('div', { class: 'ch' }, el('b', {}, '🎨 화면')),
+        row('테마', null, el('span', { class: 'seg', role: 'radiogroup', 'aria-label': '테마' },
           ...[['system', '시스템'], ['light', '라이트'], ['dark', '다크']].map(([k, t]) => el('button', { class: state.theme === k ? 'on' : '', role: 'radio', 'aria-checked': String(state.theme === k),
-            onclick: async () => { state.theme = k; await sset(KEY_THEME, k); applyTheme(); render(); } }, t))),
-        fabPos && el('button', { class: 'tbtn', style: 'margin-left:8px;padding:5px 10px', onclick: async () => { fabPos = null; await sset(KEY_POS, null); place(); render(); toast('📧 버튼을 원래 자리로 옮겼어요'); } }, '📧 버튼 원래 자리로')),
-      el('div', { class: 'sec' }, el('b', {}, '💾 백업하기'),
-        el('div', { class: 'hint' }, `할 일 ${state.items.length}개가 이 브라우저에만 저장돼 있어요. 폰↔PC로 옮기거나, 브라우저 데이터가 지워질 때를 대비해 백업해 두세요.`),
-        el('div', { class: 'grid' },
-          el('button', { class: 'tbtn', onclick: () => downloadFile(backupName('json'), backupJSON(), 'application/json') }, '💾 백업 파일 (.json)'),
-          el('button', { class: 'tbtn', onclick: () => downloadFile(backupName('txt'), readableTxt(), 'text/plain') }, '📄 읽기용 (.txt)'),
-          share && el('button', { class: 'tbtn wide', onclick: () => shareFile(backupName('json'), backupJSON(), 'application/json') }, '📤 공유하기 (구글 드라이브·카톡·파일)'),
-          el('button', { class: 'tbtn wide', onclick: async () => { try { await navigator.clipboard.writeText(backupJSON()); toast('백업 코드를 복사했어요 · 다른 기기에서 붙여넣기'); } catch { code.value = backupJSON(); code.select(); toast('아래 칸의 코드를 직접 복사해 주세요'); } } }, '📋 백업 코드 복사'))),
-      el('div', { class: 'sec' }, el('b', {}, '📥 불러오기 (합치기)'),
-        el('div', { class: 'grid' },
-          el('button', { class: 'tbtn wide', onclick: () => picker.click() }, '📂 백업 파일 고르기 (.json · .txt · 드라이브)')),
-        code,
-        el('button', { class: 'tbtn', style: 'width:100%', onclick: async () => { if (await importBackup(code.value)) { state.view = 'list'; render(); } } }, '📝 붙여넣은 코드 불러오기'),
-        el('div', { class: 'hint' }, '지금 있는 할 일은 그대로 두고, 백업에만 있는 것과 더 최근에 고친 것만 합쳐요.')),
-      el('div', { class: 'sec' }, el('b', {}, '☁️ 구글 드라이브에 보관'),
-        el('ol', { class: 'steps' },
-          el('li', {}, '폰: 「📤 공유하기」 → Drive → 저장'),
-          el('li', {}, 'PC: 「💾 백업 파일」 받은 걸 drive.google.com 에 끌어다 놓기'),
-          el('li', {}, '다른 기기: 「📂 백업 파일 고르기」 → 파일 고르는 창에서 Drive 선택'))),
-      el('div', { class: 'hint', style: 'text-align:center;opacity:.7' }, `📧 치매 노트 v${VERSION} · 단축키 Alt+P`),
+            onclick: async () => { state.theme = k; await sset(KEY_THEME, k); applyTheme(); render(); } }, t)))),
+        row('📧 버튼 위치', fabPos ? '내가 옮긴 자리에 있어요' : '채팅 입력창 옆 기본 자리',
+          fabPos && el('button', { class: 'btn sm sec', onclick: async () => { fabPos = null; await sset(KEY_POS, null); place(); render(); toast('📧 버튼을 원래 자리로 옮겼어요'); } }, '원래 자리로'))),
+      el('div', { class: 'ver' }, `치매 노트 v${VERSION} · PC 단축키 Alt+P`),
     ), picker);
+  }
+
+  // ❓ 도움말: 뭐 하는 건지, 기능마다 왜·어떻게
+  function renderHelp(body) {
+    const item = (ic, title, ...ps) => el('div', { class: 'hitem' }, el('span', { class: 'ic' }, ic), el('div', {}, el('b', {}, title), ...ps));
+    const p = (...kids) => el('p', {}, ...kids);
+    const why = (t) => el('em', {}, t);
+    body.append(el('div', { class: 'tools' }, el('div', { class: 'card' },
+      el('p', { class: 'hintro' }, '크랙 롤플 중에 캐릭터와 한 ', el('b', {}, '약속'), ', 받은 ', el('b', {}, '미션'), ', 다가오는 ', el('b', {}, '행사'), '를 대화에서 찾아서 날짜별 할 일로 모아줘요. 대화가 길어져도 나도, AI도 안 까먹게요.'),
+      item('🔎', '알아서 찾아줘요',
+        p(why('언제'), 'AI 답이 다 나오면 최근 대화를 읽고 🤝 약속 · 🎯 미션 · 📌 일정을 넣어요. 새로 찾으면 📧 버튼에 빨간 점이 떠요.'),
+        p(why('다시'), '「🔄 다시 찾기」는 대화 전체를 처음부터 다시 읽어요.')),
+      item('🧠', 'AI한테 알려주기',
+        p(why('왜'), '대화가 길어지면 캐릭터(AI)가 예전 약속을 잊어버려요.'),
+        p(why('어떻게'), '누르면 남은 약속이 한 줄로 채팅 입력창에 들어가요. 내 대사 앞이나 뒤에 붙여서 보내면 AI가 약속을 떠올려요.'),
+        el('span', { class: 'ex' }, '(기억: 09.24(금) 풋볼 개막전 / 09.25(토) 오후 2:00 도서관에서 만나기로 함)'),
+        p(why('하나만'), '할 일 줄을 눌러 펼치고 「이것만 AI한테 알려주기」.')),
+      item('📅', '그날 알림',
+        p('상태창 날짜가 약속한 날이 되면 「📅 오늘 할 일」 알림이 떠요. 날짜는 실제 날짜가 아니라 상태창 │2027.09.21│ 기준이에요.')),
+      item('☑️', '할 일 정리',
+        p('체크하면 완료, ✏️ 고치기, ✕ 빼기 (뺀 건 다시 안 들어와요 · 바로 「되돌리기」 가능). 줄을 누르면 원문이 보여요. 날짜 지난 건 아래에 접혀요.')),
+      item('✍️', '놓친 것 넣기',
+        p('채팅 문장을 드래그 (폰은 길게 눌러 선택) → 「📧 할 일로 저장」. 또는 아래 「＋ 직접 추가」.')),
+      item('🙋', '내 캐릭터 이름',
+        p(why('왜'), '내 캐릭터와 한 약속만 골라내려고 써요. 캐릭터끼리 한 약속은 안 넣어요.'),
+        p(why('어떻게'), '방마다 대화에서 알아서 찾아요. 틀리면 위쪽 🙋 이름을 눌러 고쳐요.')),
+      item('🔍', '골라 보기',
+        p('「이 대화 / 전체 방」, 분류 (약속·미션·일정), 캐릭터별로 걸러 볼 수 있어요.')),
+      item('☁️', '폰·PC 같이 쓰기',
+        p('⚙️ 설정 → 구글 드라이브를 연결하면 기기끼리 할 일이 맞춰져요.')),
+    ), el('div', { class: 'ver' }, `치매 노트 v${VERSION} · PC 단축키 Alt+P`)));
   }
 
   function renderTodo(body) {
@@ -1264,36 +1613,37 @@
   }
 
   function editForm(it, isNew) {
-    const f = {
-      cat: el('select', {}, ...Object.entries(CATS).map(([k, c]) => el('option', { value: k }, `${c.icon} ${c.name}`))),
-      summary: el('input', { type: 'text', placeholder: '비우면 자동으로 정리돼요' }),
-      date: el('input', { type: 'date' }), time: el('input', { type: 'time' }),
-      place: el('input', { type: 'text', placeholder: '예) 학교 정문 앞' }), who: el('input', { type: 'text', placeholder: '예) 네이선' }),
-      text: el('textarea', { placeholder: '원문 (선택)' }), memo: el('input', { type: 'text', placeholder: '메모 (선택)' }),
-    };
+    let cat = CATS[it.cat] ? it.cat : 'meet';
+    const inp = (type, ph) => el('input', { class: 'inp', type, placeholder: ph || '' });
+    const f = { summary: inp('text', '비우면 자동으로 정리돼요'), date: inp('date'), time: inp('time'), who: inp('text', '예) 네이선'), place: inp('text', '예) 학교 정문 앞'), memo: inp('text', '나만 볼 메모') };
     for (const k of Object.keys(f)) f[k].value = it[k] || '';
-    if (!CATS[it.cat]) f.cat.value = 'meet';
+    const pick = el('div', { class: 'catpick', role: 'radiogroup', 'aria-label': '분류' });
+    const drawPick = () => pick.replaceChildren(...Object.entries(CATS).map(([k, c]) => el('button', { type: 'button', class: k === cat ? 'on' : '', role: 'radio', 'aria-checked': String(k === cat), onclick: () => { cat = k; drawPick(); } }, `${c.icon} ${c.name}`)));
+    drawPick();
     const auto0 = it.summary && it.summary === autoSummary(it);
     const save = async () => {
       const v = Object.fromEntries(Object.entries(f).map(([k, n]) => [k, n.value.trim()]));
+      v.cat = cat; v.text = it.text || '';
       // 자동 요약을 손대지 않았으면 바뀐 장소/사람으로 다시 만들기
       if (!v.summary || (auto0 && v.summary === it.summary)) v.summary = autoSummary(v);
-      if (!v.summary && !v.text) { toast('내용을 입력해 주세요'); return; }
+      if (!v.summary && !v.text) { toast('할 일을 적어주세요'); f.summary.focus(); return; }
       if (isNew) await addItem(v); else { Object.assign(it, v, { edited: true, updatedAt: Date.now() }); delete it.isNew; await persist(); }
       state.editingId = null; state.draft = null; render();
-      toast(isNew ? '할 일에 넣었어요 📧' : '수정했어요');
+      toast(isNew ? '할 일에 넣었어요 📧' : '고쳤어요');
     };
+    const fld = (label, node) => el('label', { class: 'fld' }, el('span', {}, label), node);
     return el('div', { class: 'form' },
-      el('div', { class: 'two' }, el('div', {}, el('label', {}, '분류'), f.cat), el('div', {}, el('label', {}, '누구'), f.who)),
-      el('label', {}, '할 일 (한 줄 정리)'), f.summary,
-      el('div', { class: 'two' }, el('div', {}, el('label', {}, '날짜'), f.date), el('div', {}, el('label', {}, '시간'), f.time)),
-      el('label', {}, '장소'), f.place,
-      el('label', {}, '원문'), f.text,
-      el('label', {}, '메모'), f.memo,
+      el('div', { class: 'fhead' }, isNew ? '＋ 할 일 넣기' : '✏️ 할 일 고치기'),
+      pick,
+      fld('할 일', f.summary),
+      el('div', { class: 'grid2' }, fld('날짜', f.date), fld('시간', f.time)),
+      el('div', { class: 'grid2' }, fld('누구', f.who), fld('장소', f.place)),
+      fld('메모', f.memo),
+      it.text && el('div', { class: 'quote' }, el('span', {}, '원문'), it.text),
       el('div', { class: 'btns' },
-        !isNew && el('button', { class: 'cancel', onclick: () => { state.editingId = null; removeItem(it); } }, '빼기'),
-        el('button', { class: 'cancel', onclick: () => { state.editingId = null; state.draft = null; render(); } }, '취소'),
-        el('button', { class: 'ok', onclick: save }, isNew ? '넣기' : '수정 완료')),
+        !isNew && el('button', { class: 'btn del', onclick: () => { state.editingId = null; removeItem(it); } }, '빼기'),
+        el('button', { class: 'btn sec', onclick: () => { state.editingId = null; state.draft = null; render(); } }, '취소'),
+        el('button', { class: 'btn pri', onclick: save }, isNew ? '넣기' : '저장')),
     );
   }
 
@@ -1308,6 +1658,7 @@
       if (state.unread[roomKey()]) { delete state.unread[roomKey()]; sset(KEY_UNREAD, state.unread); }
       state.view = 'list'; // 열면 항상 할 일 목록부터
       render();
+      if (state.drive && state.drive.auto !== false && Date.now() - (state.drive.last || 0) > 60000) driveSync(false); // ☁️ 다른 기기에서 바뀐 것 받아오기
       // 열 때마다 대화를 훑어서 새 약속·미션은 바로 할 일에
       collect(false).then((n) => { if (n && !state.editingId) render(); });
     } else {
@@ -1434,6 +1785,13 @@
       turnTimer = setTimeout(() => { turnFirst = 0; idle(quietScan); }, Date.now() - turnFirst > maxWait ? 0 : wait);
     }).observe(document.body, { childList: true, subtree: true, characterData: true });
     document.addEventListener('visibilitychange', () => { if (!document.hidden && pending) idle(quietScan); });
+    // ☁️ 시작할 때 한 번 받아오고, 다른 앱 갔다 오면 다시. 숨길 땐 남은 거 바로 올림
+    if (state.drive && state.drive.auto !== false) setTimeout(() => driveSync(false), 3000);
+    document.addEventListener('visibilitychange', () => {
+      if (!state.drive || state.drive.auto === false) return;
+      if (document.hidden) { if (pushTimer) { clearTimeout(pushTimer); pushTimer = 0; driveSync(false); } }
+      else if (Date.now() - (state.drive.last || 0) > 60000) driveSync(false);
+    });
     setTimeout(quietScan, 1500);
     addEventListener('storage', async (e) => { if ((e.key === KEY_ITEMS || e.key === KEY_STORY) && !state.editingId) { await load(); render(); } });
     addEventListener('focus', async () => { if (!state.editingId) { await load(); render(); } });

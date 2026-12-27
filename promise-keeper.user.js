@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         치매 노트 for 랙시들
 // @namespace    promise-keeper.crack
-// @version      1.1.4
+// @version      1.1.5
 // @description  캐릭터 채팅에서 유저와 캐릭터의 약속, 미션을 찾아 투두리스트로 정리해요. 이야기 속 날짜 기준. PC·아이폰·갤럭시 지원.
 // @updateURL    https://raw.githubusercontent.com/makerrrr2123/promise-keeper/main/promise-keeper.user.js
 // @downloadURL  https://raw.githubusercontent.com/makerrrr2123/promise-keeper/main/promise-keeper.user.js
@@ -21,8 +21,8 @@
 
 (() => {
   'use strict';
-  const VERSION = '1.1.4';
-  const WHATS_NEW = '⬆️ 깃허브에 새 버전이 올라오면 바로 빨간 점 + 「업데이트하기」 버튼 · 🎯 「냥철을 …만들어라」처럼 내 캐릭터가 대상인 퀘스트, 캐릭터끼리 한 명령은 내 미션에서 빼요 · 🏟️ 「내일 경기장에 코빼기 비추는 거 잊지 마라」처럼 오라고 한 말도 약속으로 넣어요 · 🙅 「내일 보자」 같은 헤어질 때 인사, 「다음엔 찾아갈게」 같은 막연한 말은 약속으로 안 넣어요 · ☁️ 구글 드라이브 연결: 폰·PC 할 일이 자동으로 맞춰져요 (⚙️ 설정) · ❓ 제목 옆 ? 에 기능 설명 · ✨ 입력 칸·설정 화면을 깔끔하게 · 📌 상태창 🚩 행사를 대사 속 날짜로 일정에 · 🧠 AI한테 알려주기 · 📅 그날 알림';
+  const VERSION = '1.1.5';
+  const WHATS_NEW = '🤝 「아무도 안 따라갈 거라고 약속할게」처럼 안심시키는 말은 약속에서 뺌 · ⬆️ 깃허브에 새 버전이 올라오면 바로 빨간 점 + 「업데이트하기」 버튼 · 🎯 「냥철을 …만들어라」처럼 내 캐릭터가 대상인 퀘스트, 캐릭터끼리 한 명령은 내 미션에서 빼요 · 🏟️ 「내일 경기장에 코빼기 비추는 거 잊지 마라」처럼 오라고 한 말도 약속으로 넣어요 · 🙅 「내일 보자」 같은 헤어질 때 인사, 「다음엔 찾아갈게」 같은 막연한 말은 약속으로 안 넣어요 · ☁️ 구글 드라이브 연결: 폰·PC 할 일이 자동으로 맞춰져요 (⚙️ 설정) · ❓ 제목 옆 ? 에 기능 설명 · ✨ 입력 칸·설정 화면을 깔끔하게 · 📌 상태창 🚩 행사를 대사 속 날짜로 일정에 · 🧠 AI한테 알려주기 · 📅 그날 알림';
   if (window.__promiseKeeperLoaded) return;
   window.__promiseKeeperLoaded = true;
 
@@ -334,6 +334,12 @@
   const RE_VAGUE = /(다음엔|다음에|담엔|담에|나중에|언젠가|조만간|언제\s?한\s?번|언제\s?또|기회\s?되면|시간\s?되면|또\s?언제)/;
   const isVague = (s, prev) => RE_VAGUE.test(s) && !new RegExp(W).test(s) && !RE_CLOCK.test(s) && !/(에서|앞으로|앞에서)/.test(s) && !/(약속|꼭)/.test(`${prev || ''} ${s}`);
 
+  // "아무도 안 따라갈 거라고 약속할게", "비밀 지킬게, 약속해" 처럼 '약속'이란 말만 있고 내용은 안심·다짐인 것
+  const RE_ASSURE = /(?<![가-힣])(?:안|못)(?!에|으로|쪽|녕|부|심|전|정|경|주|색)\s?(?=[가-힣])|않|절대|아무도|아무한테|아무에게|비밀|입\s?(?:다물|닫|꾹)|지퍼|모른\s?척|말\s?안|다시는|두\s?번\s?다시/;
+  // 약속 낱말 말고 "만나는 약속"이라고 볼 단서: 같이·우리·너도, 만나자류, 수업, 또렷한 시각
+  const RE_EXACT_TIME = /(\d{1,2}\s?시|\d{1,2}:\d{2}|(?:열한|열두|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s?시(?![간작계장도키켜각선절즌]))/;
+  const meetCue = (t) => RE_JOINT.test(t) || RE_MEET_DIRECT.some((r) => r.test(t)) || RE_MEET_SOFT.slice(1).some((r) => r.test(t)) || /(수업|강의|세미나|스터디|특강|데이트|보러|구경|경기|파티|축제)/.test(t);
+
   function isMe(p, me) { return !!p && me.some((n) => n && (p === n || (p.length >= 2 && n.endsWith(p)) || p.endsWith(n))); }
 
   // 유저와 캐릭터가 만나는 약속인지 판단 → { who } 또는 null
@@ -346,13 +352,14 @@
     const speakerIsMe = isMe(speaker, me);
     // "알바하기로 했어" 같은 혼자 일정은 제외 (우리/같이/너 등이 있거나 '약속'이어야 함)
     if (soft && !RE_JOINT.test(s) && !mentionsMe && !/약속/.test(s)) return null;
+    const wordOnly = soft && !RE_MEET_SOFT.slice(1).some((r) => r.test(s)); // '약속'이란 말 하나로만 걸림
     let who = speakerIsMe ? '' : speaker;
     const pm = s.match(RE_PARTNER) || s.match(RE_PARTNER_OBJ);
     if (pm && !NOT_PERSON.test(pm[1]) && !isMe(pm[1], me)) {
       if (!(speakerIsMe || mentionsMe)) return null; // 캐릭터가 다른 사람이랑 한 약속
       who = pm[1];
     }
-    return { who };
+    return { who, wordOnly };
   }
 
   /* ---------- 한 줄 요약 ---------- */
@@ -554,6 +561,7 @@
           const chk = meetCheck(s, speaker, me);
           if (!chk) return;
           if (sents[i + 1] && RE_REFUSE.test(sents[i + 1])) return; // "내일 만나자고? 싫어."
+          if (chk.wordOnly && RE_ASSURE.test(s)) { byes.push(nk(s)); return; } // 안심시키는 다짐 ("아무도 안 따라갈 거라고 약속할게")
           // "약속한거다" 처럼 내용이 없으면 같은 대사의 앞 문장(최대 2개)까지 붙여 읽기
           let ctx = s;
           for (let k = 1; k <= 2 && i - k >= 0; k++) {
@@ -563,6 +571,8 @@
             ctx = `${prev} ${ctx}`;
           }
           if (!RE_WHEN_ANY.test(ctx) && meetAction(ctx) === '약속함' && sents[i + 1] && !RE_NEG.test(sents[i + 1])) ctx = `${ctx} ${sents[i + 1]}`;
+          // '약속' 말만 있으면: 같이 할 일·만남·수업 단서가 있거나, 그 문장에 날짜 / 앞뒤에 또렷한 시각이 있어야 약속
+          if (chk.wordOnly && !(meetCue(ctx) || RE_WHEN_ANY.test(s) || RE_EXACT_TIME.test(ctx))) { byes.push(nk(s)); return; }
           const when = parseWhen(ctx, b);
           const it = { cat: 'meet', ...when, place: extractPlace(ctx, b.loc), who: chk.who, text: ctx, madeOn: b.date, dowOff: b.off || 0, noStory: !base };
           it.summary = autoSummary(it);

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         치매 노트 for 랙시들
 // @namespace    promise-keeper.crack
-// @version      1.1.3
+// @version      1.1.4
 // @description  캐릭터 채팅에서 유저와 캐릭터의 약속, 미션을 찾아 투두리스트로 정리해요. 이야기 속 날짜 기준. PC·아이폰·갤럭시 지원.
 // @updateURL    https://raw.githubusercontent.com/makerrrr2123/promise-keeper/main/promise-keeper.user.js
 // @downloadURL  https://raw.githubusercontent.com/makerrrr2123/promise-keeper/main/promise-keeper.user.js
@@ -13,6 +13,7 @@
 // @grant        GM.setValue
 // @grant        GM_xmlhttpRequest
 // @grant        GM.xmlHttpRequest
+// @connect      raw.githubusercontent.com
 // @connect      script.google.com
 // @connect      script.googleusercontent.com
 // @noframes
@@ -20,8 +21,8 @@
 
 (() => {
   'use strict';
-  const VERSION = '1.1.3';
-  const WHATS_NEW = '🎯 「냥철을 …만들어라」처럼 내 캐릭터가 대상인 퀘스트, 캐릭터끼리 한 명령은 내 미션에서 빼요 · 🏟️ 「내일 경기장에 코빼기 비추는 거 잊지 마라」처럼 오라고 한 말도 약속으로 넣어요 · 🙅 「내일 보자」 같은 헤어질 때 인사, 「다음엔 찾아갈게」 같은 막연한 말은 약속으로 안 넣어요 · ☁️ 구글 드라이브 연결: 폰·PC 할 일이 자동으로 맞춰져요 (⚙️ 설정) · ❓ 제목 옆 ? 에 기능 설명 · ✨ 입력 칸·설정 화면을 깔끔하게 · 📌 상태창 🚩 행사를 대사 속 날짜로 일정에 · 🧠 AI한테 알려주기 · 📅 그날 알림';
+  const VERSION = '1.1.4';
+  const WHATS_NEW = '⬆️ 깃허브에 새 버전이 올라오면 바로 빨간 점 + 「업데이트하기」 버튼 · 🎯 「냥철을 …만들어라」처럼 내 캐릭터가 대상인 퀘스트, 캐릭터끼리 한 명령은 내 미션에서 빼요 · 🏟️ 「내일 경기장에 코빼기 비추는 거 잊지 마라」처럼 오라고 한 말도 약속으로 넣어요 · 🙅 「내일 보자」 같은 헤어질 때 인사, 「다음엔 찾아갈게」 같은 막연한 말은 약속으로 안 넣어요 · ☁️ 구글 드라이브 연결: 폰·PC 할 일이 자동으로 맞춰져요 (⚙️ 설정) · ❓ 제목 옆 ? 에 기능 설명 · ✨ 입력 칸·설정 화면을 깔끔하게 · 📌 상태창 🚩 행사를 대사 속 날짜로 일정에 · 🧠 AI한테 알려주기 · 📅 그날 알림';
   if (window.__promiseKeeperLoaded) return;
   window.__promiseKeeperLoaded = true;
 
@@ -35,6 +36,8 @@
   const KEY_POS = 'pk_fab_pos_v1';
   const KEY_THEME = 'pk_theme_v1';
   const KEY_SEENVER = 'pk_seen_version_v1';
+  const KEY_REMOTE = 'pk_remote_v1';
+  const UPDATE_URL = 'https://raw.githubusercontent.com/makerrrr2123/promise-keeper/main/promise-keeper.user.js';
   const KEY_UNREAD = 'pk_unread_v1';
   const KEY_ALERT = 'pk_alerted_v1';
   const KEY_DEL = 'pk_deleted_v1';
@@ -618,7 +621,7 @@
     open: false, scope: 'room', cat: 'all',
     expandedId: null, editingId: null, draft: null, showDone: false,
     candidates: [], rejected: [], byes: [], theme: 'system', unread: {}, updated: '',
-    view: 'list', who: '', showPast: false, alerted: {}, deleted: {}, drive: null, driveBusy: false, driveEdit: false,
+    view: 'list', who: '', showPast: false, alerted: {}, remote: null, newVer: '', deleted: {}, drive: null, driveBusy: false, driveEdit: false,
   };
   async function load() {
     state.items = (await sget(KEY_ITEMS, [])).map((i) => ({ cat: 'meet', who: '', summary: '', ...i }))
@@ -630,6 +633,7 @@
     state.theme = await sget(KEY_THEME, 'system');
     state.unread = await sget(KEY_UNREAD, {});
     state.alerted = await sget(KEY_ALERT, {});
+    state.remote = await sget(KEY_REMOTE, null);
     const old = Date.now() - 120 * 86400000; // 지운 기록은 넉 달만
     state.deleted = Object.fromEntries(Object.entries(await sget(KEY_DEL, {})).filter(([, t]) => t > old));
     state.drive = await sgetPriv(KEY_DRIVE, null);
@@ -788,6 +792,9 @@
     .notice .nh b { flex: 1; }
     .notice .nx { border: none; background: none; color: inherit; opacity: .6; font-size: 15px; cursor: pointer; padding: 0 4px; }
     .notice ul { margin: 4px 0 2px; padding-left: 16px; }
+    .notice.up { background: #fff0f4; color: #b8264f; }
+    .notice small { font-weight: 500; opacity: .75; }
+    .upbtn { flex: none; border: none; border-radius: 8px; background: #ff5c8a; color: #fff; font-size: 12.5px; font-weight: 800; padding: 6px 10px; cursor: pointer; }
     .info { display: flex; align-items: center; gap: 8px; padding: 0 14px 7px; font-size: 12px; color: #888; min-width: 0; }
     .info .st { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .info .me { flex: none; max-width: 46%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-decoration: none; }
@@ -909,6 +916,7 @@
     :host(.dark) .sel-pop { background: #ececf1; color: #1f1f23; }
     :host(.dark) .seg { background: #2b2b30; } :host(.dark) .seg button { color: #a3a3ad; } :host(.dark) .seg button.on { background: #45454d; color: #fff; }
     :host(.dark) .notice { background: #2a2333; color: #e7d9ff; }
+    :host(.dark) .notice.up { background: #3a2430; color: #ffb3c8; }
     :host(.dark) .info { color: #a3a3ad; }
     :host(.dark) .filters { border-bottom-color: #2f2f35; } :host(.dark) .filters .sep { background: #3a3a40; }
     :host(.dark) .foot { border-top-color: #33333a; } :host(.dark) .foot button { color: #c4c4cb; } :host(.dark) .foot button + button { border-left-color: #2f2f35; }
@@ -1061,17 +1069,61 @@
   // 빨간 점: 이 방에서 새로 찾은 기억이 있거나, 스크립트가 새 버전으로 바뀐 직후
   let notiN = 0;
   function updateDot() {
-    const on = !!(state.unread[roomKey()] || state.updated);
-    if (dot.hidden === !on) return;
+    const newOn = !!(state.newVer && !(state.remote && state.remote.dismissed === state.newVer));
+    const on = !!(state.unread[roomKey()] || state.updated || newOn);
+    if (dot.hidden === !on && fab.dataset.newOn === String(newOn)) return;
+    fab.dataset.newOn = String(newOn);
     dot.hidden = !on;
     if (on) fab.setAttribute('data-noti', String(++notiN)); else fab.removeAttribute('data-noti');
-    fab.setAttribute('title', on ? (state.updated ? `치매 노트 새 버전 ${VERSION}` : '치매 노트 · 새로 찾은 기억이 있어요') : '치매 노트 (Alt+P)');
+    fab.setAttribute('title', on ? (newOn ? `치매 노트 새 버전 ${state.newVer} 나왔어요 · 업데이트하기` : state.updated ? `치매 노트 새 버전 ${VERSION}` : '치매 노트 · 새로 찾은 기억이 있어요') : '치매 노트 (Alt+P)');
   }
   function updateBadge() {
     updateDot();
     const t = todayOf(roomKey());
     const n = state.items.filter((i) => i.room === roomKey() && !i.done && (!i.date || i.date >= t)).length;
     badge.dataset.n = n; badge.hidden = n === 0;
+  }
+
+  /* ---------- ⬆️ 깃허브에 새 버전이 있는지 (템퍼몽키는 하루에 한 번쯤만 확인해서 직접 봄) ---------- */
+  const verNum = (v) => String(v || '').split('.').map((n) => parseInt(n, 10) || 0);
+  const newerThan = (a, b) => { const x = verNum(a), y = verNum(b); for (let i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
+  function fetchHead(url) { // 파일 앞부분(머리말)만 받아옴
+    const gx = (typeof GM !== 'undefined' && GM.xmlHttpRequest) || (typeof GM_xmlhttpRequest === 'function' ? GM_xmlhttpRequest : null);
+    const viaFetch = () => { // 응답이 안 오면 15초 뒤 포기
+      const ac = typeof AbortController === 'function' ? new AbortController() : null;
+      const t = setTimeout(() => ac && ac.abort(), 15000);
+      return fetch(url, { cache: 'no-store', signal: ac ? ac.signal : undefined }).then((r) => r.text()).finally(() => clearTimeout(t));
+    };
+    if (!gx) return viaFetch();
+    return new Promise((resolve, reject) => {
+      try { gx({ method: 'GET', url, headers: { Range: 'bytes=0-2047' }, timeout: 15000, onload: (r) => resolve(r.responseText || ''), onerror: () => viaFetch().then(resolve, reject), ontimeout: () => reject(new Error('timeout')) }); }
+      catch { viaFetch().then(resolve, reject); }
+    });
+  }
+  let remoteBusy = 0;
+  async function checkRemote(force) {
+    const r = state.remote || {};
+    if (Date.now() - remoteBusy < 20000 || (!force && Date.now() - (r.at || 0) < 3 * 3600000)) return applyRemote();
+    remoteBusy = Date.now();
+    try {
+      const head = await fetchHead(`${UPDATE_URL}?t=${Date.now()}`);
+      const m = head.match(/@version\s+([\d.]+)/);
+      if (m) { state.remote = { ...r, ver: m[1], at: Date.now() }; await sset(KEY_REMOTE, state.remote); }
+    } catch {} finally { remoteBusy = 0; }
+    return applyRemote();
+  }
+  function applyRemote() {
+    const v = state.remote && state.remote.ver;
+    const was = state.newVer;
+    state.newVer = v && newerThan(v, VERSION) ? v : '';
+    if (was !== state.newVer) { updateDot(); render(); }
+    return state.newVer;
+  }
+  // 「업데이트하기」: 스크립트 주소를 열면 템퍼몽키가 업데이트 창을 띄움 (아이폰 Userscripts 는 주소창 옆 확장 버튼 → 설치)
+  function openUpdate() {
+    const w = window.open(UPDATE_URL, '_blank', 'noopener');
+    if (!w) location.href = UPDATE_URL;
+    toast('템퍼몽키 창에서 「업데이트」를 누르고, 이 페이지를 새로고침하면 끝이에요', null, 6000);
   }
 
   /* ---------- 📅 그날 알림: 이야기 속 날짜가 약속한 날이 되면 ---------- */
@@ -1414,6 +1466,11 @@
         state.meByRoom[roomKey()] = v.trim(); await sset(KEY_ME, state.meByRoom);
         render();
       } }, `🙋 ${meRaw() || '내 캐릭터 이름 넣기'}${state.meByRoom[roomKey()] || !meRaw() ? '' : ' (자동)'} ✏️`)),
+      state.newVer && !(state.remote && state.remote.dismissed === state.newVer) && state.view === 'list' && el('div', { class: 'notice up' },
+        el('div', { class: 'nh' },
+          el('b', {}, `⬆️ 새 버전 v${state.newVer} 이 나왔어요`, el('small', {}, ` (지금 v${VERSION})`)),
+          el('button', { class: 'upbtn', onclick: (e) => { e.stopPropagation(); openUpdate(); } }, '업데이트하기'),
+          el('button', { class: 'nx', 'aria-label': '이 버전 알림 숨기기', onclick: async (e) => { e.stopPropagation(); state.remote = { ...state.remote, dismissed: state.newVer }; await sset(KEY_REMOTE, state.remote); updateDot(); render(); } }, '×'))),
       state.updated && state.view === 'list' && el('div', { class: 'notice' },
         el('div', { class: 'nh', onclick: () => { state.noticeOpen = !state.noticeOpen; render(); } },
           el('b', {}, `🎉 v${VERSION} 업데이트 · 새 기능 ${state.noticeOpen ? '▾' : '▸'}`),
@@ -1515,6 +1572,12 @@
             onclick: async () => { state.theme = k; await sset(KEY_THEME, k); applyTheme(); render(); } }, t)))),
         row('📧 버튼 위치', fabPos ? '내가 옮긴 자리에 있어요' : '채팅 입력창 옆 기본 자리',
           fabPos && el('button', { class: 'btn sm sec', onclick: async () => { fabPos = null; await sset(KEY_POS, null); place(); render(); toast('📧 버튼을 원래 자리로 옮겼어요'); } }, '원래 자리로'))),
+      card(
+        el('div', { class: 'ch' }, el('b', {}, '⬆️ 업데이트'), state.newVer ? el('span', { class: 'stat bad' }, el('i'), `새 버전 v${state.newVer}`) : el('span', { class: 'stat' }, el('i'), '최신 버전')),
+        el('p', { class: 'cdesc' }, `지금 v${VERSION}${state.remote && state.remote.at ? ` · ${ago(state.remote.at)} 확인` : ''}. 템퍼몽키는 하루에 한 번쯤만 새 버전을 확인해서, 치매 노트가 직접 확인하고 알려줘요.`),
+        el('div', { class: 'duo' },
+          el('button', { class: 'btn sec', onclick: async (e) => { const b = e.currentTarget; b.disabled = true; b.textContent = '확인하는 중…'; const v = await checkRemote(true); toast(v ? `새 버전 v${v} 이 나왔어요` : '최신 버전이에요'); render(); } }, '새 버전 확인'),
+          el('button', { class: 'btn ' + (state.newVer ? 'pri' : 'sec'), onclick: openUpdate }, '업데이트하기'))),
       el('div', { class: 'ver' }, `치매 노트 v${VERSION} · PC 단축키 Alt+P`),
     ), picker);
   }
@@ -1659,6 +1722,7 @@
       state.view = 'list'; // 열면 항상 할 일 목록부터
       render();
       if (state.drive && state.drive.auto !== false && Date.now() - (state.drive.last || 0) > 60000) driveSync(false); // ☁️ 다른 기기에서 바뀐 것 받아오기
+      if (!state.remote || Date.now() - (state.remote.at || 0) > 30 * 60000) checkRemote(true); // ⬆️ 열 때 30분 넘었으면 새 버전 확인
       // 열 때마다 대화를 훑어서 새 약속·미션은 바로 할 일에
       collect(false).then((n) => { if (n && !state.editingId) render(); });
     } else {
@@ -1752,6 +1816,9 @@
     if (seenVer && seenVer !== VERSION) state.updated = seenVer; // 처음 설치는 점 안 띄움
     else if (!seenVer) sset(KEY_SEENVER, VERSION);
     document.documentElement.append(host);
+    applyRemote();
+    setTimeout(() => checkRemote(false), 5000); // ⬆️ 시작하고 조금 뒤, 그리고 3시간마다
+    setInterval(() => { if (!document.hidden) checkRemote(false); }, 30 * 60000);
     const s = liveStory(); if (s) saveStory(s);
     place(); render();
     setInterval(() => { if (document.hidden) return; if (!document.documentElement.contains(host)) document.documentElement.append(host); place(); }, isMobile() ? 1500 : 800);

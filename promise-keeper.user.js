@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         치매 노트 for 랙시들
 // @namespace    promise-keeper.crack
-// @version      1.1.12
+// @version      1.1.13
 // @description  캐릭터 채팅에서 유저와 캐릭터의 약속, 미션을 찾아 투두리스트로 정리해요. 이야기 속 날짜 기준. PC·아이폰·갤럭시 지원.
 // @updateURL    https://raw.githubusercontent.com/makerrrr2123/promise-keeper/main/promise-keeper.user.js
 // @downloadURL  https://raw.githubusercontent.com/makerrrr2123/promise-keeper/main/promise-keeper.user.js
@@ -21,7 +21,7 @@
 
 (() => {
   'use strict';
-  const VERSION = '1.1.12';
+  const VERSION = '1.1.13';
   const WHATS_NEW = '잠..지...만요..계속..수정..중...🤖';
   if (window.__promiseKeeperLoaded) return;
   window.__promiseKeeperLoaded = true;
@@ -867,6 +867,14 @@
       background: #fff; color: #222; border-radius: 16px; box-shadow: 0 10px 34px rgba(0,0,0,.28); overflow: hidden; font-size: 14px; }
     .panel.sheet { left: 0 !important; right: 0 !important; top: auto !important; width: 100%; max-height: 90vh; max-height: 90dvh;
       border-radius: 18px 18px 0 0; padding-bottom: env(safe-area-inset-bottom); }
+    /* 바깥을 누르거나 스크롤하면 아래로 작게 접혀요 (누르면 다시 커짐) */
+    .panel.shrunk { max-height: min(30vh, 230px) !important; max-height: min(30dvh, 230px) !important; cursor: pointer;
+      box-shadow: 0 -4px 18px rgba(0,0,0,.22); transition: max-height .18s ease; }
+    .panel.shrunk .info, .panel.shrunk .notice, .panel.shrunk .filters, .panel.shrunk .foot, .panel.shrunk .grip,
+    .panel.shrunk .head .seg, .panel.shrunk .head .gear, .panel.shrunk .head .qbtn { display: none; }
+    .panel.shrunk .body { pointer-events: none; overflow: hidden; }
+    .panel.shrunk .head { padding-top: 8px; }
+    .panel.shrunk .title::after { content: '  · 눌러서 크게'; font-size: 11px; font-weight: 600; color: #999; }
     .grip { display: none; width: 40px; height: 4px; border-radius: 2px; background: #ddd; margin: 8px auto 0; }
     .sheet .grip { display: block; }
     .head { display: flex; align-items: center; gap: 4px; padding: 10px 6px 4px 14px; }
@@ -1138,7 +1146,16 @@
     if (sheet) {
       const vv = window.visualViewport;
       const kb = vv ? Math.max(0, innerHeight - (vv.height + vv.offsetTop)) : 0;
-      panel.style.cssText = `bottom:${kb}px;` + (kb ? `max-height:${Math.round(vv.height - 8)}px;` : '');
+      let bot = kb;
+      if (state.mini) { const f = findInput(); if (f) bot = Math.max(kb, Math.min(innerHeight * 0.5, innerHeight - f.r.top + 4)); } // 접혔을 땐 채팅 입력칸 바로 위에
+      panel.style.cssText = `bottom:${bot}px;` + (kb && !state.mini ? `max-height:${Math.round(vv.height - 8)}px;` : '');
+      placeToast();
+      return;
+    }
+    if (state.mini) { // 접힌 동안엔 화면 맨 아래에 붙여서 로그가 보이게
+      const fr = fab.getBoundingClientRect(), W = Math.min(400, innerWidth - 16);
+      const leftSide = fr.width ? fr.left + fr.width / 2 < innerWidth / 2 : false;
+      panel.style.cssText = `bottom:8px;` + (leftSide ? `left:${Math.min(Math.max(8, fr.left), innerWidth - W - 8)}px;` : `right:${Math.min(Math.max(8, innerWidth - fr.right), innerWidth - W - 8)}px;`);
       placeToast();
       return;
     }
@@ -1897,6 +1914,7 @@
   /* ---------- 열기/닫기 ---------- */
   function toggle(force) {
     state.open = force ?? !state.open;
+    state.mini = false; panel.classList.remove('shrunk');
     panel.hidden = !state.open;
     if (!state.open) placeToast();
     fab.style.visibility = state.open && isMobile() ? 'hidden' : ''; // 폰: 열려 있는 동안 버튼이 목록을 가리지 않게
@@ -1956,9 +1974,24 @@
     if (e.altKey && (e.code === 'KeyP' || e.key === 'p' || e.key === 'P')) { e.preventDefault(); toggle(); }
     if (e.key === 'Escape' && state.open) toggle(false);
   });
-  document.addEventListener('pointerdown', (e) => {
-    const path = e.composedPath(); if (state.open && isMobile() && !path.includes(host) && !path.includes(document.getElementById('joahbar'))) toggle(false);
+  // 바깥(로그)을 누르거나 스크롤하면 닫지 않고 아래로 작게 접기 → 노트를 다시 누르면 원래 크기
+  function setMini(on) {
+    if (!state.open || panel.hidden || state.mini === on) return;
+    if (on && (state.editingId || (shadow.activeElement && shadow.activeElement.matches('input,textarea,select')))) return; // 쓰는 중엔 안 접음
+    state.mini = on; panel.classList.toggle('shrunk', on);
+    if (!on) panel.querySelector('.body')?.scrollTo?.(0, 0);
+    placePanel();
+  }
+  const outside = (e) => { const path = e.composedPath(); return !path.includes(host) && !path.includes(document.getElementById('joahbar')); };
+  document.addEventListener('pointerdown', (e) => { if (state.open && outside(e)) setMini(true); }, true);
+  document.addEventListener('wheel', (e) => { if (state.open && outside(e)) setMini(true); }, { capture: true, passive: true });
+  let eatClick = 0;
+  panel.addEventListener('pointerdown', (e) => {
+    if (!state.mini) return;
+    if (e.composedPath().some((n) => n.classList && n.classList.contains('x'))) return; // × 는 그대로 닫기
+    setMini(false); eatClick = Date.now(); // 커지게만 하고 그 아래 버튼은 안 눌리게
   }, true);
+  panel.addEventListener('click', (e) => { if (eatClick && Date.now() - eatClick < 800) { e.preventDefault(); e.stopPropagation(); } eatClick = 0; }, true);
 
   /* ---------- 드래그/길게 눌러 선택 → 저장 ---------- */
   let selText = '', selNode = null, selTimer;

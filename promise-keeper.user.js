@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         치매 노트 for 랙시들
 // @namespace    promise-keeper.crack
-// @version      1.1.6
+// @version      1.1.7
 // @description  캐릭터 채팅에서 유저와 캐릭터의 약속, 미션을 찾아 투두리스트로 정리해요. 이야기 속 날짜 기준. PC·아이폰·갤럭시 지원.
 // @updateURL    https://raw.githubusercontent.com/makerrrr2123/promise-keeper/main/promise-keeper.user.js
 // @downloadURL  https://raw.githubusercontent.com/makerrrr2123/promise-keeper/main/promise-keeper.user.js
@@ -21,8 +21,8 @@
 
 (() => {
   'use strict';
-  const VERSION = '1.1.6';
-  const WHATS_NEW = '📅 날짜가 지난 할 일은 저절로 체크돼요 · ⬆️ 새 버전이 나오면 바로 알려줘요 · 🔍 약속·미션을 더 정확하게 찾아요';
+  const VERSION = '1.1.7';
+  const WHATS_NEW = '✨ 새 버전이 나오면 📧 버튼이 반짝여요 · 📅 날짜가 지난 할 일은 저절로 체크돼요 · ⬆️ 새 버전이 나오면 바로 알려줘요 · 🔍 약속·미션을 더 정확하게 찾아요';
   if (window.__promiseKeeperLoaded) return;
   window.__promiseKeeperLoaded = true;
 
@@ -798,6 +798,10 @@
     .seg { display: inline-flex; background: #f0f0f2; border-radius: 999px; padding: 2px; margin-left: 10px; vertical-align: middle; }
     .seg button { border: none; background: none; border-radius: 999px; padding: 2px 8px; font-size: 11.5px; color: #777; cursor: pointer; }
     .seg button.on { background: #fff; color: #222; box-shadow: 0 1px 3px rgba(0,0,0,.15); font-weight: 700; }
+    .fab.upd { animation: pkGlow 1.6s ease-in-out infinite; }
+    @keyframes pkGlow { 0%,100% { box-shadow: 0 4px 14px rgba(255,92,138,.35); filter: brightness(1); } 50% { box-shadow: 0 0 0 6px rgba(255,92,138,.28), 0 0 22px 6px rgba(255,180,90,.75); filter: brightness(1.18); } }
+    .fab.upd .noti-dot { animation: pkBlink 1.6s ease-in-out infinite; background: #ffb800; }
+    @keyframes pkBlink { 50% { transform: scale(1.35); } }
     .noti-dot { position: absolute; top: -3px; left: -3px; width: 11px; height: 11px; border-radius: 50%; background: #ff3b30; box-shadow: 0 0 0 2px #fff; }
     .notice { margin: 0 12px 6px; padding: 6px 6px 6px 10px; border-radius: 10px; background: #f3edff; color: #4b2a8a; font-size: 12px; line-height: 1.5; }
     .notice .nh { display: flex; align-items: center; gap: 6px; cursor: pointer; }
@@ -1085,6 +1089,7 @@
     const on = !!(state.unread[roomKey()] || state.updated || newOn);
     if (dot.hidden === !on && fab.dataset.newOn === String(newOn)) return;
     fab.dataset.newOn = String(newOn);
+    fab.classList.toggle('upd', newOn); // ✨ 새 버전 → 반짝
     dot.hidden = !on;
     if (on) fab.setAttribute('data-noti', String(++notiN)); else fab.removeAttribute('data-noti');
     fab.setAttribute('title', on ? (newOn ? `치매 노트 새 버전 ${state.newVer} 나왔어요 · 업데이트하기` : state.updated ? `치매 노트 새 버전 ${VERSION}` : '치매 노트 · 새로 찾은 기억이 있어요') : '치매 노트 (Alt+P)');
@@ -1115,7 +1120,7 @@
   let remoteBusy = 0;
   async function checkRemote(force) {
     const r = state.remote || {};
-    if (Date.now() - remoteBusy < 20000 || (!force && Date.now() - (r.at || 0) < 30 * 60000)) return applyRemote();
+    if (Date.now() - remoteBusy < 20000 || (!force && Date.now() - (r.at || 0) < 10 * 60000)) return applyRemote();
     remoteBusy = Date.now();
     try {
       const head = await fetchHead(`${UPDATE_URL}?t=${Date.now()}`);
@@ -1880,8 +1885,9 @@
     else if (!seenVer) sset(KEY_SEENVER, VERSION);
     document.documentElement.append(host);
     applyRemote();
-    setTimeout(() => checkRemote(false), 5000); // ⬆️ 시작하고 조금 뒤, 그리고 3시간마다
-    setInterval(() => { if (!document.hidden) checkRemote(false); }, 10 * 60000);
+    setTimeout(() => checkRemote(true), 4000); // ⬆️ 켤 때(새로고침)마다 바로 확인, 그 뒤 10분마다, 다른 앱 갔다 오면
+    setInterval(() => { if (!document.hidden) checkRemote(false); }, 5 * 60000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) checkRemote(false); });
     const s = liveStory(); if (s) saveStory(s);
     place(); render();
     let lastInLen = 0;

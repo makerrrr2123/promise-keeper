@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         치매 노트 for 랙시들
 // @namespace    promise-keeper.crack
-// @version      1.1.7
+// @version      1.1.9
 // @description  캐릭터 채팅에서 유저와 캐릭터의 약속, 미션을 찾아 투두리스트로 정리해요. 이야기 속 날짜 기준. PC·아이폰·갤럭시 지원.
 // @updateURL    https://raw.githubusercontent.com/makerrrr2123/promise-keeper/main/promise-keeper.user.js
 // @downloadURL  https://raw.githubusercontent.com/makerrrr2123/promise-keeper/main/promise-keeper.user.js
@@ -21,8 +21,8 @@
 
 (() => {
   'use strict';
-  const VERSION = '1.1.7';
-  const WHATS_NEW = '✨ 새 버전이 나오면 📧 버튼이 반짝여요 · 📅 날짜가 지난 할 일은 저절로 체크돼요 · ⬆️ 새 버전이 나오면 바로 알려줘요 · 🔍 약속·미션을 더 정확하게 찾아요';
+  const VERSION = '1.1.9';
+  const WHATS_NEW = '🔧 소소한 오류를 고쳤어요.. 🍕 피자 먹고 싶다';
   if (window.__promiseKeeperLoaded) return;
   window.__promiseKeeperLoaded = true;
 
@@ -306,6 +306,14 @@
       if (/[을를]/.test(m[2]) || (/[은는]/.test(m[2]) && /^(사실|원래|알고|진짜)/.test(m[3])) || (m[2] === '의' && /^(비밀|정체|성별|진실|약점|과거|진짜)/.test(m[3]))) return 'other';
     }
     if (before.some((l) => /공략\s?대상/.test(l))) return 'other'; // 같은 시스템 창 바로 위 줄에 "공략 대상" → 이 창은 캐릭터들 것
+    // 나를 "그녀/그"라고 3인칭으로 부르는 미션 ("그녀의 기분을 풀어주세요") → 캐릭터들 것
+    const you = /(?<![가-힣])(너|너희|당신|귀하|귀관|자네|플레이어|유저)(?:들|가|는|도|를|의|에게|한테)?(?![가-힣])/.test(text);
+    if (!you && /(?<![가-힣])(그녀|그)(?:의|를|가|는|에게|한테|와|랑)(?![가-힣])/.test(text)) return 'other';
+    // 뒤따르는 선택지가 나를 대상으로 함 ("1. (내 이름)의 손을 잡는다") → 캐릭터들이 고르는 선택지
+    for (const l of after) {
+      if (!/^\s*\**\s*\[?\s*\d+\s*[.)]/.test(l)) continue;
+      if (me.some((n) => n && new RegExp(`${n}(?:을|를|의|에게|한테|과|와|이랑|랑)(?![가-힣])`).test(l))) return 'other';
+    }
     // 캐릭터가 대사로 한 반말 명령인데 나를 부르지 않음 → 캐릭터끼리 한 말 ("정문부터 막아라")
     if (speaker && !isMe(speaker, me) && !/^\s*\**\s*\[/.test(text) && !RE_MISSION_LABEL.test(text)
       && !/(하라|십시오|할\s?것|하도록|목표는|임무는|임무다|임무야|명령|작전명|브리핑|의뢰)/.test(text)
@@ -548,7 +556,7 @@
         if (mIdx.length && /^\**\s*\[/.test(trimmed)) mIdx = sents.map((_, i) => i); // [시스템 창] 은 상자 하나 = 미션 하나
         if (mIdx.length) {
           const after = [];
-          for (let k = li + 1; k < lines.length && after.length < 4; k++) { if (storyIn(lines[k])) break; if (lines[k].trim()) after.push(lines[k]); }
+          for (let k = li + 1; k < lines.length && after.length < 6; k++) { if (storyIn(lines[k])) break; if (lines[k].trim()) after.push(lines[k]); }
           const before = []; // 같은 시스템 창의 바로 위 [ ] 줄들
           for (let k = li - 1; k >= 0 && before.length < 4; k--) { const t = lines[k].trim(); if (!t) continue; if (storyIn(lines[k]) || !/^\**\s*\[/.test(t)) break; before.push(t); }
           if (missionOwner(ko, after, me, before, speaker) !== 'other') push(missionItem(sents, mIdx, b, speaker, me)); // 캐릭터한테 뜬 미션은 뺌
@@ -1908,7 +1916,7 @@
       if (location.pathname !== lastPath) { lastPath = location.pathname; state.editingId = null; state.candidates = []; state.who = ''; render(); setTimeout(checkDue, 1500); }
     }, 800);
     // 새 턴이 출력되면 (글자가 다 나오고 2.5초 조용해지면) 대화를 훑어서 새 기억은 할 일에 넣고 빨간 점
-    let turnTimer = null, turnFirst = 0;
+    let turnTimer = null, turnFirst = 0, forcedN = 0;
     let pending = false;
     const quietScan = async () => {
       if (document.hidden) { pending = true; return; } // 다른 앱·탭 보는 중이면 돌아왔을 때
@@ -1928,7 +1936,12 @@
       clearTimeout(turnTimer);
       // 글자가 다 나오고 조용해지면 한 번만 (폰은 4초). 계속 바뀌는 화면이어도 최대 대기 후엔 한 번
       const wait = mobile ? 4000 : 2500, maxWait = mobile ? 30000 : 12000;
-      turnTimer = setTimeout(() => { turnFirst = 0; idle(quietScan); }, Date.now() - turnFirst > maxWait ? 0 : wait);
+      let delay = wait;
+      if (Date.now() - turnFirst > maxWait) {
+        if (forcedN < 2) { forcedN++; turnFirst = Date.now(); } // 아직 글자가 나오는 중 → 반쪽짜리 안 읽게 조금 더 기다림
+        else delay = 0; // 그래도 계속 바뀌는 화면이면 읽음
+      }
+      turnTimer = setTimeout(() => { turnFirst = 0; forcedN = 0; idle(quietScan); }, delay);
     }).observe(document.body, { childList: true, subtree: true, characterData: true });
     document.addEventListener('visibilitychange', () => { if (!document.hidden && pending) idle(quietScan); });
     // ☁️ 시작할 때 한 번 받아오고, 다른 앱 갔다 오면 다시. 숨길 땐 남은 거 바로 올림

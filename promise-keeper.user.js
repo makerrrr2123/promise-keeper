@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         치매 노트 for 랙시들
 // @namespace    promise-keeper.crack
-// @version      1.1.5
+// @version      1.1.6
 // @description  캐릭터 채팅에서 유저와 캐릭터의 약속, 미션을 찾아 투두리스트로 정리해요. 이야기 속 날짜 기준. PC·아이폰·갤럭시 지원.
 // @updateURL    https://raw.githubusercontent.com/makerrrr2123/promise-keeper/main/promise-keeper.user.js
 // @downloadURL  https://raw.githubusercontent.com/makerrrr2123/promise-keeper/main/promise-keeper.user.js
@@ -21,8 +21,8 @@
 
 (() => {
   'use strict';
-  const VERSION = '1.1.5';
-  const WHATS_NEW = '🤝 「아무도 안 따라갈 거라고 약속할게」처럼 안심시키는 말은 약속에서 뺌 · ⬆️ 깃허브에 새 버전이 올라오면 바로 빨간 점 + 「업데이트하기」 버튼 · 🎯 「냥철을 …만들어라」처럼 내 캐릭터가 대상인 퀘스트, 캐릭터끼리 한 명령은 내 미션에서 빼요 · 🏟️ 「내일 경기장에 코빼기 비추는 거 잊지 마라」처럼 오라고 한 말도 약속으로 넣어요 · 🙅 「내일 보자」 같은 헤어질 때 인사, 「다음엔 찾아갈게」 같은 막연한 말은 약속으로 안 넣어요 · ☁️ 구글 드라이브 연결: 폰·PC 할 일이 자동으로 맞춰져요 (⚙️ 설정) · ❓ 제목 옆 ? 에 기능 설명 · ✨ 입력 칸·설정 화면을 깔끔하게 · 📌 상태창 🚩 행사를 대사 속 날짜로 일정에 · 🧠 AI한테 알려주기 · 📅 그날 알림';
+  const VERSION = '1.1.6';
+  const WHATS_NEW = '📅 날짜가 지난 할 일은 저절로 체크돼요 · ⬆️ 새 버전이 나오면 바로 알려줘요 · 🔍 약속·미션을 더 정확하게 찾아요';
   if (window.__promiseKeeperLoaded) return;
   window.__promiseKeeperLoaded = true;
 
@@ -41,6 +41,7 @@
   const KEY_UNREAD = 'pk_unread_v1';
   const KEY_ALERT = 'pk_alerted_v1';
   const KEY_DEL = 'pk_deleted_v1';
+  const KEY_TURN = 'pk_turn_v1';
   const KEY_DRIVE = 'pk_drive_v1';
   async function sget(key, def) {
     try {
@@ -93,7 +94,7 @@
 
   // off: 판타지 연호처럼 실제 달력과 요일이 다를 때 상태창 요일에 맞추는 값
   const dow = (d, off = 0) => DAYS[(d.getDay() + off) % 7];
-  function fmtDateFull(s, off = 0) { // 2027.09.21.화요일
+  function fmtDateFull(s, off = 0) { // 2025.03.14.금요일
     const d = parseDate(s);
     return `${d.getFullYear()}.${pad(d.getMonth() + 1)}.${pad(d.getDate())}.${dow(d, off)}요일`;
   }
@@ -119,7 +120,7 @@
   const numOf = (s) => (/^\d+$/.test(s) ? +s : s in NATIVE ? NATIVE[s] : sino(s));
   const NUM = '(\\d{1,3}|열한|열두|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열|스무|[일이삼사오육칠팔구십]{1,3})';
 
-  /* ---------- 이야기 속 날짜·장소 (상태창의 │2027.09.21.화요일 08:30│힐 하우스 303호│) ---------- */
+  /* ---------- 이야기 속 날짜·장소 (상태창의 │2025.03.14.금요일 08:30│기숙사 303호│) ---------- */
   const RE_STORY = /(?<!\d)(\d{3,4})\s?[.\/\-년]\s?(\d{1,2})\s?[.\/\-월]\s?(\d{1,2})\s?[.일]?\s?(?:\(?([월화수목금토일])(?:요일)?\)?)?\s*(?:(\d{1,2}):(\d{2}))?/g;
   // loose=false(기본): 상태창처럼 │ 옆에 붙은 날짜만. 메시지 시간 "2026.12.28 04:38" 같은 건 무시
   function storyIn(text, loose) {
@@ -256,7 +257,7 @@
     /(?<!업)데이트\s?(?:하자|할래|신청|가자|약속|하기로)/,
     new RegExp(`${W}[^.!?]{0,25}?(?:보자|봐요|봐|봬요|뵐게요|봅시다)(?![가-힣])`),
     /에서\s?기다릴(?:게|께|테니)/,
-    new RegExp(`${W}[^.!?]{0,30}?${RE_COME.source}`), // "내일 경기장에 코빼기 비추는 거 잊지 마라"
+    new RegExp(`${W}[^.!?]{0,30}?${RE_COME.source}`), // "내일 운동장에 얼굴 비추는 거 잊지 마"
   ];
   // 약속이긴 한데 "누구와"인지 확인이 필요한 표현
   const RE_MEET_SOFT = [
@@ -298,14 +299,14 @@
   function missionOwner(text, after, me, before = [], speaker = '') {
     const m = text.match(RE_OWNER);
     if (m && !/^(시스템|돌발|긴급|히든|서브|메인|오늘|이번|다음|너|당신|우리|너희|모두|전원)$/.test(m[1])) return isMe(m[1], me) ? 'me' : 'other';
-    if (/공략\s?대상/.test(text)) return 'other'; // 미연시: 공략 대상 = 유저 → 캐릭터가 받은 미션
-    // 내 캐릭터가 '대상'으로 나오면 캐릭터들한테 뜬 퀘스트: "냥철을 여자로 만들거나", "냥철은 사실 여자", "냥철의 비밀"
+    if (/공략\s?대상/.test(text)) return 'other'; // 공략 대상 = 유저 → 캐릭터가 받은 미션
+    // 내 캐릭터가 '대상'으로 나오면 캐릭터들한테 뜬 퀘스트: "(내 이름)을 ~로 만들어라", "(내 이름)은 사실 ~", "(내 이름)의 비밀"
     for (const m of text.matchAll(/([가-힣]{2,6}?)(을|를|은|는|의)\s?([가-힣]*)/g)) {
       if (!isMe(m[1], me)) continue;
       if (/[을를]/.test(m[2]) || (/[은는]/.test(m[2]) && /^(사실|원래|알고|진짜)/.test(m[3])) || (m[2] === '의' && /^(비밀|정체|성별|진실|약점|과거|진짜)/.test(m[3]))) return 'other';
     }
     if (before.some((l) => /공략\s?대상/.test(l))) return 'other'; // 같은 시스템 창 바로 위 줄에 "공략 대상" → 이 창은 캐릭터들 것
-    // 캐릭터가 대사로 한 반말 명령인데 나를 부르지 않음 → 캐릭터끼리 한 말 ("경기장 출입문부터 봉쇄해라")
+    // 캐릭터가 대사로 한 반말 명령인데 나를 부르지 않음 → 캐릭터끼리 한 말 ("정문부터 막아라")
     if (speaker && !isMe(speaker, me) && !/^\s*\**\s*\[/.test(text) && !RE_MISSION_LABEL.test(text)
       && !/(하라|십시오|할\s?것|하도록|목표는|임무는|임무다|임무야|명령|작전명|브리핑|의뢰)/.test(text)
       && !/(?<![가-힣])(너|너희|당신|귀관|자네|여러분|용사|모험가)(?:들|가|는|도|를|의|에게|한테)?(?![가-힣])/.test(text)
@@ -317,14 +318,14 @@
     return '';
   }
 
-  // "내일 보자, 진." 같은 헤어질 때 인사: 날짜말 + 보자/봐 뿐, 시각·장소·할 일이 없음
+  // "내일 보자, OO." 같은 헤어질 때 인사: 날짜말 + 보자/봐 뿐, 시각·장소·할 일이 없음
   const RE_SEE_W = RE_MEET_DIRECT[4];
   const RE_SEE = /(?:보자|봐요|봐|봬요|뵐게요|봅시다)(?![가-힣])/g;
   const RE_CLOCK = /(\d{1,2}\s?시|\d{1,2}:\d{2}|(?:열한|열두|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s?시(?![간작계장도키켜각선절즌])|오전|오후|새벽|아침|점심|저녁|밤|정오|자정|분\s?(?:뒤|후)|시간\s?(?:뒤|후))/;
   const BYE_WORD = /^(그럼|그래|자|응|어|좋아|알았어|알겠어|이만|또|다시|잘|가|가라|푹|쉬어|들어가|조심히|안녕|에|엔|에는|도|에도|은|는|진짜|네|예|그럼요|그때|다들|모두|얘들아|애들아|여러분|너희|너희들)$/;
   function isFarewell(s, me) {
     if (!RE_SEE_W.test(s) || RE_CLOCK.test(s) || /(만나|약속|데리러|마중|기다릴|데이트|같이|함께|꼭|에서|앞)/.test(s)) return false;
-    const t = s.replace(/,\s*([가-힣A-Za-z]{1,6})\s*[.!?~…”"'’]*\s*$/, (m, n) => (/(에서|앞|으로|에|[가-힣]{2,}로)$/.test(n) ? m : ' ')) // 끝의 ", 진." 부르는 말
+    const t = s.replace(/,\s*([가-힣A-Za-z]{1,6})\s*[.!?~…”"'’]*\s*$/, (m, n) => (/(에서|앞|으로|에|[가-힣]{2,}로)$/.test(n) ? m : ' ')) // 끝의 ", OO." 부르는 말
       .replace(/^\s*[가-힣A-Za-z]{1,6}(?:아|야|씨|님)\s*,/, ' ')
       .replace(new RegExp(W, 'g'), ' ').replace(RE_SEE, ' ')
       .replace(/[^가-힣A-Za-z0-9\s]/g, ' ');
@@ -407,7 +408,7 @@
       const ro = (w) => w + (hasBatchim(w) && (w.charCodeAt(w.length - 1) - 0xac00) % 28 !== 8 ? '으로' : '로');
       return [it.who && josa(it.who, '이', '가'), it.place && ro(it.place), act].filter(Boolean).join(' ');
     }
-    if (act === '오라고 함') return [it.who && josa(it.who, '이', '가'), it.place && `${it.place}에`, act].filter(Boolean).join(' '); // 네이선이 경기장에 오라고 함
+    if (act === '오라고 함') return [it.who && josa(it.who, '이', '가'), it.place && `${it.place}에`, act].filter(Boolean).join(' '); // 하린이 운동장에 오라고 함
     const parts = [];
     if (it.place) parts.push(`${it.place}에서`);
     if (it.who) parts.push(act.startsWith('만나') ? josa(it.who, '을', '를') : josa(it.who, '과', '와'));
@@ -493,7 +494,7 @@
       seen.add(k); out.push(it);
     };
     const rejected = [], byes = [];
-    // 📌 상태창 🚩 목표의 행사 이름 (예: "풋볼 개막전 준비" → 개막전). 대사에 날짜와 같이 나오면 일정으로 한 번만
+    // 📌 상태창 🚩 목표의 행사 이름 (예: "봄 축제 준비" → 축제). 대사에 날짜와 같이 나오면 일정으로 한 번만
     const goals = [];
     for (const l of lines) {
       const t = l.replace(/[*`]/g, '').trim();
@@ -528,7 +529,7 @@
         const sents = splitSentences(ko);
         for (const x of sents) if (!isMission(x) && RE_MISSION_WORD.test(x) && RE_ORDER.test(x)) rejected.push(nk(x)); // 예전에 잘못 저장된 건 치우기
 
-        // 📌 행사 일정: "금요일 개막전 전에" + 🚩 풋볼 개막전 준비 → 금요일 풋볼 개막전
+        // 📌 행사 일정: "금요일 축제 전에" + 🚩 봄 축제 준비 → 금요일 봄 축제
         for (const g of goals) {
           if (!ko.includes(g.core)) continue;
           for (const x of sents) {
@@ -631,7 +632,7 @@
     open: false, scope: 'room', cat: 'all',
     expandedId: null, editingId: null, draft: null, showDone: false,
     candidates: [], rejected: [], byes: [], theme: 'system', unread: {}, updated: '',
-    view: 'list', who: '', showPast: false, alerted: {}, remote: null, newVer: '', deleted: {}, drive: null, driveBusy: false, driveEdit: false,
+    view: 'list', who: '', showPast: false, turnSig: {}, alerted: {}, remote: null, newVer: '', deleted: {}, drive: null, driveBusy: false, driveEdit: false,
   };
   async function load() {
     state.items = (await sget(KEY_ITEMS, [])).map((i) => ({ cat: 'meet', who: '', summary: '', ...i }))
@@ -644,6 +645,7 @@
     state.unread = await sget(KEY_UNREAD, {});
     state.alerted = await sget(KEY_ALERT, {});
     state.remote = await sget(KEY_REMOTE, null);
+    state.turnSig = await sget(KEY_TURN, {});
     const old = Date.now() - 120 * 86400000; // 지운 기록은 넉 달만
     state.deleted = Object.fromEntries(Object.entries(await sget(KEY_DEL, {})).filter(([, t]) => t > old));
     state.drive = await sgetPriv(KEY_DRIVE, null);
@@ -654,9 +656,9 @@
     if (cur && cur.date === s.date && cur.time === s.time) return;
     state.storyByRoom[k] = s; sset(KEY_STORY, state.storyByRoom);
   }
-  // 내 캐릭터 이름: 직접 넣은 값, 없으면 "진냥철의 호감도" 같은 줄에서 추측
+  // 내 캐릭터 이름: 직접 넣은 값, 없으면 "OO의 호감도" 같은 줄에서 추측
   // 내 캐릭터 이름 자동 추적 (방마다 대화 로그에서)
-  //  1) "진냥철의 호감도"  2) 캐릭터가 아닌 사람의 "OO의 미션"  3) 지문에 자주 나오는데 대사는 안 하는 이름
+  //  1) "OO의 호감도"  2) 캐릭터가 아닌 사람의 "OO의 미션"  3) 지문에 자주 나오는데 대사는 안 하는 이름
   const SURNAME = new Set([...'김이박최정강조윤장임한오서신권황안송류유전홍고문양손배백허남심노하곽성차주우구민진나지엄채원천방공현함변염여추도소석선설마길연위표명기반왕금옥육인맹제모탁국어은편용예봉경사부']);
   const NOT_NAME = new Set('너희 우리 저희 당신 그대 자네 귀관 여러분 이들 저들 그녀 그분 이분 자기 녀석 놈들 대원들 대원 부대 소대 분대 작전 임무 의뢰 남자 여자 사람 자신 그녀 그들 소년 소녀 둘이 모두 서로 손끝 눈빛 시선 얼굴 어깨 입술 목소리 표정 마음 하늘 바람 햇살 공기 소리 순간 자리 화면 피자 노트북 벤치 캠퍼스 교수 학생 선배 후배 친구 오빠 언니 형 누나 기사 병사 부하 마법사 공주 왕자 대상 시스템 선택지 미션 퀘스트 호감도 상태 오늘 내일 지금 이번 다음 저녁 아침 점심 수업 강의 훈련 경기 체육관 기숙사 도서관 복도 교실 침대 방문 문틈 창문 타건 키보드 박스 조각 냄새 체온 반동 그림자 잔디밭 가로수길 배기음 발소리'.split(' '));
   let meCache = { room: '', name: '' };
@@ -699,7 +701,7 @@
   function meRaw() { return state.meByRoom[roomKey()] || guessMe(); }
   function meNames() {
     const names = meRaw().split(/[,，\s]+/).map((x) => x.trim()).filter((x) => x.length >= 2);
-    for (const n of [...names]) if (n.length >= 3) names.push(n.slice(1)); // 진냥철 → 냥철
+    for (const n of [...names]) if (n.length >= 3) names.push(n.slice(1)); // 홍길동 → 길동
     return [...new Set(names)];
   }
   const todayOf = (room) => (state.storyByRoom[room] || {}).date || realToday();
@@ -1113,7 +1115,7 @@
   let remoteBusy = 0;
   async function checkRemote(force) {
     const r = state.remote || {};
-    if (Date.now() - remoteBusy < 20000 || (!force && Date.now() - (r.at || 0) < 3 * 3600000)) return applyRemote();
+    if (Date.now() - remoteBusy < 20000 || (!force && Date.now() - (r.at || 0) < 30 * 60000)) return applyRemote();
     remoteBusy = Date.now();
     try {
       const head = await fetchHead(`${UPDATE_URL}?t=${Date.now()}`);
@@ -1127,6 +1129,11 @@
     const was = state.newVer;
     state.newVer = v && newerThan(v, VERSION) ? v : '';
     if (was !== state.newVer) { updateDot(); render(); }
+    const rr = state.remote || {};
+    if (state.newVer && rr.toasted !== state.newVer && rr.dismissed !== state.newVer) { // 롤플 중에도 한 번 알림
+      state.remote = { ...rr, toasted: state.newVer }; sset(KEY_REMOTE, state.remote);
+      toast(`⬆️ 치매 노트 새 버전 v${state.newVer}`, { label: '업데이트하기', fn: openUpdate }, 10000);
+    }
     return state.newVer;
   }
   // 「업데이트하기」: 스크립트 주소를 열면 템퍼몽키가 업데이트 창을 띄움 (아이폰 Userscripts 는 주소창 옆 확장 버튼 → 설치)
@@ -1134,6 +1141,51 @@
     const w = window.open(UPDATE_URL, '_blank', 'noopener');
     if (!w) location.href = UPDATE_URL;
     toast('템퍼몽키 창에서 「업데이트」를 누르고, 이 페이지를 새로고침하면 끝이에요', null, 6000);
+  }
+
+  /* ---------- ☑️ 날짜 지난 할 일 저절로 체크 · 2턴 뒤 완료됨으로 ---------- */
+  const AUTO_KEEP = 2; // 체크된 뒤 몇 턴 동안 그 자리에 가운뎃줄로 보여줄지
+  const autoFresh = (i) => i.done && i.autoDone && (i.autoTurns || 0) < AUTO_KEEP;
+  function autoCheck(room) { // 이야기 날짜(상태창, 없으면 실제 날짜)가 할 일 날짜를 넘으면 체크
+    const today = todayOf(room);
+    let n = 0;
+    for (const i of state.items) {
+      if (i.room !== room || i.done || i.autoSkip || !i.date || i.date >= today) continue;
+      i.done = true; i.autoDone = true; i.autoTurns = 0; i.updatedAt = Date.now(); n++;
+    }
+    return n;
+  }
+  function turnPassed(room) { // 한 턴 지남 → 가운뎃줄 할 일의 남은 턴 줄이기
+    let n = 0;
+    for (const i of state.items) if (i.room === room && autoFresh(i)) { i.autoTurns = (i.autoTurns || 0) + 1; n++; }
+    return n;
+  }
+  // 턴이 지났는지: 상태창 줄이 바뀌면 한 턴. 상태창 없는 방은 내가 메시지를 보내면 한 턴
+  function statusSig() {
+    const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    let n = w.lastChild(), k = 0;
+    while (n && k++ < 5000) {
+      const v = n.nodeValue;
+      if (v.length > 8 && /[│|ㅣ]/.test(v) && !host.contains(n.parentElement) && !n.parentElement?.closest('script,style,noscript,template,textarea') && storyIn(v)) return v.trim().slice(0, 200);
+      n = w.previousNode();
+    }
+    return '';
+  }
+  async function tickTurn(bySend) {
+    const room = roomKey();
+    let ticked = false;
+    if (bySend) ticked = !state.storyByRoom[room]; // 상태창 있는 방은 상태창으로만 셈
+    else {
+      const sig = statusSig();
+      const old = state.turnSig[room] || '';
+      if (sig && sig !== old) { // 글자가 나오는 중이던 상태창이 마저 나온 건 같은 턴
+        ticked = !!old && !sig.startsWith(old) && !old.startsWith(sig);
+        state.turnSig[room] = sig; sset(KEY_TURN, state.turnSig);
+      }
+    }
+    const a = ticked ? turnPassed(room) : 0;
+    const b = autoCheck(room);
+    if (a || b) { await persist(); if (!state.editingId) render(); updateBadge(); }
   }
 
   /* ---------- 📅 그날 알림: 이야기 속 날짜가 약속한 날이 되면 ---------- */
@@ -1471,7 +1523,7 @@
         el('span', { class: 'st', title: st ? `이야기 속 오늘: ${fmtDateFull(st.date, st.off)} ${st.time || ''} ${st.loc || ''}` : '' },
           st ? `📖 ${fmtDateShort(st.date, st.off)}${st.time ? ' ' + st.time : ''}${st.loc ? ' · ' + st.loc : ''}` : '📖 상태창 날짜 없음 · 실제 날짜 기준'),
         el('button', { class: 'me', title: '내 캐릭터 이름 (눌러서 고치기)', onclick: async () => {
-        const v = prompt('내 캐릭터 이름 (여러 개면 쉼표로)\n예) 진냥철, 냥철\n비워두면 대화에서 자동으로 찾아요', meRaw());
+        const v = prompt('내 캐릭터 이름 (여러 개면 쉼표로)\n예) 홍길동, 길동\n비워두면 대화에서 자동으로 찾아요', meRaw());
         if (v == null) return;
         state.meByRoom[roomKey()] = v.trim(); await sset(KEY_ME, state.meByRoom);
         render();
@@ -1605,10 +1657,10 @@
       item('🧠', 'AI한테 알려주기',
         p(why('왜'), '대화가 길어지면 캐릭터(AI)가 예전 약속을 잊어버려요.'),
         p(why('어떻게'), '누르면 남은 약속이 한 줄로 채팅 입력창에 들어가요. 내 대사 앞이나 뒤에 붙여서 보내면 AI가 약속을 떠올려요.'),
-        el('span', { class: 'ex' }, '(기억: 09.24(금) 풋볼 개막전 / 09.25(토) 오후 2:00 도서관에서 만나기로 함)'),
+        el('span', { class: 'ex' }, '(기억: 03.14(금) 봄 축제 / 03.15(토) 오후 2:00 도서관에서 만나기로 함)'),
         p(why('하나만'), '할 일 줄을 눌러 펼치고 「이것만 AI한테 알려주기」.')),
       item('📅', '그날 알림',
-        p('상태창 날짜가 약속한 날이 되면 「📅 오늘 할 일」 알림이 떠요. 날짜는 실제 날짜가 아니라 상태창 │2027.09.21│ 기준이에요.')),
+        p('상태창 날짜가 약속한 날이 되면 「📅 오늘 할 일」 알림이 떠요. 날짜는 실제 날짜가 아니라 상태창 │2025.03.14│ 기준이에요. 그날이 지나면 저절로 체크되고 (가운뎃줄), 2턴 뒤 「완료됨」으로 들어가요.')),
       item('☑️', '할 일 정리',
         p('체크하면 완료, ✏️ 고치기, ✕ 빼기 (뺀 건 다시 안 들어와요 · 바로 「되돌리기」 가능). 줄을 누르면 원문이 보여요. 날짜 지난 건 아래에 접혀요.')),
       item('✍️', '놓친 것 넣기',
@@ -1626,14 +1678,14 @@
   function renderTodo(body) {
     if (state.editingId === 'new') body.append(editForm(state.draft || { cat: state.cat === 'all' ? 'meet' : state.cat }, true));
     const list = scoped();
-    const open = list.filter((i) => !i.done).sort(byWhen);
-    const done = list.filter((i) => i.done).sort(byWhen).reverse();
+    const open = list.filter((i) => !i.done || autoFresh(i)).sort(byWhen); // 방금 저절로 체크된 건 2턴 동안 그 자리에
+    const done = list.filter((i) => i.done && !autoFresh(i)).sort(byWhen).reverse();
     if (!list.length && state.editingId !== 'new') {
       body.append(el('div', { class: 'empty' }, '아직 할 일이 없어요.', el('br'), '대화에서 약속이나 미션을 찾으면 여기에 바로 들어와요.', el('br'), '놓친 건 채팅 문장을 드래그(길게 눌러 선택)해서 넣어주세요.'));
       return;
     }
     // 🧹 날짜가 지난 할 일은 아래에 접어두기
-    const past = open.filter((i) => i.date && i.date < todayOf(i.room));
+    const past = open.filter((i) => !i.done && i.date && i.date < todayOf(i.room));
     const ahead = open.filter((i) => !past.includes(i));
     const days = (arr) => {
       let lastDay = null;
@@ -1662,8 +1714,8 @@
     const c = CATS[it.cat] || CATS.meet;
     const expanded = state.expandedId === it.id;
     const subs = [it.done && it.date ? fmtDateShort(it.date, it.dowOff) : '', it.cat === 'mission' && it.who ? '👤 ' + it.who : '', it.cat === 'mission' && it.place ? '📍 ' + it.place : '', state.scope === 'all' ? '💬 ' + (it.roomTitle || it.room) : ''].filter(Boolean);
-    return el('div', { class: 'todo' + (it.done ? ' done' : '') },
-      el('button', { class: 'chk' + (it.done ? ' on' : ''), 'aria-label': '완료', onclick: async () => { it.done = !it.done; it.updatedAt = Date.now(); await persist(); render(); } }, it.done ? '✓' : ''),
+    return el('div', { class: 'todo' + (it.done ? ' done' : ''), title: autoFresh(it) ? '날짜가 지나서 저절로 체크됐어요 · 조금 뒤 「완료됨」으로 들어가요' : null },
+      el('button', { class: 'chk' + (it.done ? ' on' : ''), 'aria-label': '완료', onclick: async () => { it.done = !it.done; if (!it.done && it.autoDone) { it.autoSkip = true; delete it.autoDone; delete it.autoTurns; } it.updatedAt = Date.now(); await persist(); render(); } }, it.done ? '✓' : ''),
       el('div', { class: 'main', onclick: () => { state.expandedId = expanded ? null : it.id; render(); } },
         el('div', { class: 'line' },
           el('span', { class: 'emo' }, c.icon),
@@ -1688,7 +1740,7 @@
   function editForm(it, isNew) {
     let cat = CATS[it.cat] ? it.cat : 'meet';
     const inp = (type, ph) => el('input', { class: 'inp', type, placeholder: ph || '' });
-    const f = { summary: inp('text', '비우면 자동으로 정리돼요'), date: inp('date'), time: inp('time'), who: inp('text', '예) 네이선'), place: inp('text', '예) 학교 정문 앞'), memo: inp('text', '나만 볼 메모') };
+    const f = { summary: inp('text', '비우면 자동으로 정리돼요'), date: inp('date'), time: inp('time'), who: inp('text', '예) 캐릭터 이름'), place: inp('text', '예) 학교 정문 앞'), memo: inp('text', '나만 볼 메모') };
     for (const k of Object.keys(f)) f[k].value = it[k] || '';
     const pick = el('div', { class: 'catpick', role: 'radiogroup', 'aria-label': '분류' });
     const drawPick = () => pick.replaceChildren(...Object.entries(CATS).map(([k, c]) => el('button', { type: 'button', class: k === cat ? 'on' : '', role: 'radio', 'aria-checked': String(k === cat), onclick: () => { cat = k; drawPick(); } }, `${c.icon} ${c.name}`)));
@@ -1730,6 +1782,7 @@
       const s = liveStory(); if (s) saveStory(s);
       if (state.unread[roomKey()]) { delete state.unread[roomKey()]; sset(KEY_UNREAD, state.unread); }
       state.view = 'list'; // 열면 항상 할 일 목록부터
+      if (autoCheck(roomKey())) persist();
       render();
       if (state.drive && state.drive.auto !== false && Date.now() - (state.drive.last || 0) > 60000) driveSync(false); // ☁️ 다른 기기에서 바뀐 것 받아오기
       if (!state.remote || Date.now() - (state.remote.at || 0) > 30 * 60000) checkRemote(true); // ⬆️ 열 때 30분 넘었으면 새 버전 확인
@@ -1828,10 +1881,19 @@
     document.documentElement.append(host);
     applyRemote();
     setTimeout(() => checkRemote(false), 5000); // ⬆️ 시작하고 조금 뒤, 그리고 3시간마다
-    setInterval(() => { if (!document.hidden) checkRemote(false); }, 30 * 60000);
+    setInterval(() => { if (!document.hidden) checkRemote(false); }, 10 * 60000);
     const s = liveStory(); if (s) saveStory(s);
     place(); render();
-    setInterval(() => { if (document.hidden) return; if (!document.documentElement.contains(host)) document.documentElement.append(host); place(); }, isMobile() ? 1500 : 800);
+    let lastInLen = 0;
+    setInterval(() => {
+      if (document.hidden) return;
+      if (!document.documentElement.contains(host)) document.documentElement.append(host);
+      place();
+      const inp = findInput()?.n; // 내가 메시지를 보냈는지 (입력창이 비워짐)
+      const len = inp ? (inp.value ?? inp.textContent ?? '').trim().length : 0;
+      if (lastInLen >= 2 && len === 0) tickTurn(true);
+      lastInLen = len;
+    }, isMobile() ? 1500 : 800);
     addEventListener('resize', place);
     window.visualViewport?.addEventListener('resize', place);
     window.visualViewport?.addEventListener('scroll', place);
@@ -1847,6 +1909,7 @@
       if (state.editingId) return;
       pending = false;
       const n = await collect(false, true);
+      await tickTurn(false);
       await checkDue();
       if (n) render(); else updateDot();
     };

@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>📧 치매 노트 for 랙시들 · 설치</title>
+<meta name="description" content="크랙 롤플에서 캐릭터와 한 약속·미션·일정을 자동으로 찾아 할 일로 정리해 주는 유저스크립트">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📧</text></svg>">
+<style>
+  :root {
+    --bg: #fff7fa; --card: #ffffff; --text: #2b2230; --sub: #7a6b80; --line: #f1dde6;
+    --pink: #ff5c8a; --pink2: #ff8a5c; --soft: #ffe8ef; --ok: #23a26d;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #17131a; --card: #221c26; --text: #f3ecf5; --sub: #a99aae; --line: #352b3a; --soft: #3a2430; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Malgun Gothic", sans-serif;
+    line-height: 1.6; -webkit-font-smoothing: antialiased; }
+  .wrap { max-width: 720px; margin: 0 auto; padding: 32px 20px 60px; }
+  header { text-align: center; padding: 20px 0 8px; }
+  .logo { width: 84px; height: 84px; border-radius: 26px; margin: 0 auto 16px; display: grid; place-items: center;
+    font-size: 44px; background: linear-gradient(135deg, var(--pink), var(--pink2));
+    box-shadow: 0 10px 30px rgba(255, 92, 138, .35); animation: glow 2.4s ease-in-out infinite; }
+  @keyframes glow { 50% { box-shadow: 0 0 0 8px rgba(255,92,138,.15), 0 10px 34px rgba(255,138,92,.5); } }
+  h1 { font-size: 28px; margin: 0; letter-spacing: -0.5px; }
+  .tag { color: var(--sub); margin: 8px 0 0; font-size: 16px; }
+  .ver { display: inline-block; margin-top: 12px; font-size: 13px; color: var(--pink); background: var(--soft);
+    padding: 3px 10px; border-radius: 99px; font-weight: 600; }
+
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 22px; margin-top: 18px; }
+  h2 { font-size: 18px; margin: 0 0 14px; }
+
+  .tabs { display: flex; gap: 6px; background: var(--soft); padding: 5px; border-radius: 14px; margin-bottom: 18px; }
+  .tabs button { flex: 1; border: 0; background: transparent; color: var(--sub); font: inherit; font-weight: 600;
+    padding: 9px 4px; border-radius: 10px; cursor: pointer; font-size: 14px; }
+  .tabs button.on { background: var(--card); color: var(--text); box-shadow: 0 2px 8px rgba(0,0,0,.08); }
+  .pane { display: none; } .pane.on { display: block; }
+
+  ol.steps { list-style: none; counter-reset: s; padding: 0; margin: 0; }
+  ol.steps li { counter-increment: s; position: relative; padding: 0 0 16px 40px; }
+  ol.steps li::before { content: counter(s); position: absolute; left: 0; top: 0; width: 27px; height: 27px; border-radius: 50%;
+    background: var(--soft); color: var(--pink); font-weight: 700; display: grid; place-items: center; font-size: 14px; }
+  ol.steps li b { display: block; }
+  .muted { color: var(--sub); font-size: 14px; }
+  a { color: var(--pink); }
+
+  .btn { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; text-decoration: none;
+    font-weight: 700; font-size: 17px; padding: 15px; border-radius: 14px; border: 0; cursor: pointer; margin-top: 6px; }
+  .btn.main { color: #fff; background: linear-gradient(135deg, var(--pink), var(--pink2)); box-shadow: 0 6px 18px rgba(255,92,138,.35); }
+  .btn.main:active { transform: scale(.98); }
+  .btn.sub { color: var(--text); background: var(--soft); font-size: 15px; padding: 12px; }
+  .link { display: inline-block; margin-top: 4px; font-size: 14px; font-weight: 600; text-decoration: none;
+    background: var(--soft); padding: 4px 10px; border-radius: 8px; }
+
+  .feat { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .feat div { background: var(--soft); border-radius: 14px; padding: 13px; font-size: 14px; }
+  .feat div b { display: block; font-size: 15px; margin-bottom: 2px; }
+  @media (max-width: 480px) { .feat { grid-template-columns: 1fr; } h1 { font-size: 24px; } }
+
+  details { border-top: 1px solid var(--line); padding: 12px 0; }
+  details:first-of-type { border-top: 0; padding-top: 0; }
+  summary { cursor: pointer; font-weight: 600; }
+  details p { margin: 8px 0 0; color: var(--sub); font-size: 14px; }
+  footer { text-align: center; color: var(--sub); font-size: 13px; margin-top: 28px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="logo">📧</div>
+    <h1>치매 노트 for 랙시들</h1>
+    <p class="tag">롤플하다 까먹는 약속·미션·일정, 알아서 챙겨드려요</p>
+    <span class="ver" id="ver">크랙(crack.wrtn.ai) 전용</span>
+  </header>
+
+  <section class="card">
+    <h2>설치하기</h2>
+    <div class="tabs" role="tablist">
+      <button data-t="pc" role="tab">💻 PC</button>
+      <button data-t="ios" role="tab">🍎 아이폰</button>
+      <button data-t="and" role="tab">🤖 갤럭시</button>
+    </div>
+
+    <div class="pane" id="pc">
+      <ol class="steps">
+        <li><b>Tampermonkey 확장프로그램 설치</b>
+          <a class="link" href="https://www.tampermonkey.net/" target="_blank" rel="noopener">Tampermonkey 받기 ↗</a></li>
+        <li><b>크롬이라면: 사용자 스크립트 허용 켜기</b>
+          <span class="muted">확장프로그램 관리 → Tampermonkey 「세부정보」 → 「사용자 스크립트 허용」 켜기 (엣지·웨일은 「개발자 모드」 켜기)</span></li>
+        <li><b>아래 버튼 누르기 → 「설치」</b>
+          <span class="muted">Tampermonkey 설치 화면이 떠요</span></li>
+      </ol>
+    </div>
+
+    <div class="pane" id="ios">
+      <ol class="steps">
+        <li><b>앱스토어에서 「Userscripts」 또는 「Stay」 설치</b>
+          <span class="muted">둘 중 하나만 있으면 돼요 (둘 다 무료)</span>
+          <a class="link" href="https://apps.apple.com/app/userscripts/id1463298887" target="_blank" rel="noopener">Userscripts ↗</a>
+          <a class="link" href="https://apps.apple.com/app/stay-for-safari/id1591620171" target="_blank" rel="noopener">Stay ↗</a></li>
+        <li><b>사파리 확장 켜기</b>
+          <span class="muted">설정 → 앱 → Safari → 확장 프로그램 → Userscripts(또는 Stay) 켜기, 웹사이트 권한 「허용」</span></li>
+        <li><b>사파리에서 아래 버튼 누르기</b>
+          <span class="muted">주소창의 🧩 → Userscripts(또는 Stay) → 「설치」 (꼭 사파리에서 열어주세요)</span></li>
+      </ol>
+    </div>
+
+    <div class="pane" id="and">
+      <ol class="steps">
+        <li><b>Firefox(파이어폭스) 설치</b>
+          <span class="muted">삼성 인터넷·크롬 앱은 유저스크립트를 못 써요</span>
+          <a class="link" href="https://play.google.com/store/apps/details?id=org.mozilla.firefox" target="_blank" rel="noopener">플레이스토어 ↗</a></li>
+        <li><b>파이어폭스 메뉴 → 부가 기능 → Tampermonkey 추가</b></li>
+        <li><b>파이어폭스에서 아래 버튼 누르기 → 「설치」</b></li>
+      </ol>
+    </div>
+
+    <a class="btn main" id="install" href="https://raw.githubusercontent.com/makerrrr2123/promise-keeper/main/promise-keeper.user.js">📧 치매 노트 설치하기</a>
+    <a class="btn sub" href="https://crack.wrtn.ai/" target="_blank" rel="noopener">설치했으면 크랙으로 가기 →</a>
+    <p class="muted" style="margin:12px 0 0">한 번 설치하면 새 버전은 알아서 알려줘요. 📧 버튼이 반짝이면 「업데이트하기」만 누르면 끝!</p>
+  </section>
+
+  <section class="card">
+    <h2>이런 걸 해줘요</h2>
+    <div class="feat">
+      <div><b>🤝 약속 자동 저장</b>캐릭터랑 만나기로 한 장소·시간을 대화에서 찾아 할 일로</div>
+      <div><b>🎯 미션 · 📌 일정</b>시스템 미션, 퀘스트, 상태창 일정까지 (캐릭터들 미션은 빼요)</div>
+      <div><b>📅 이야기 속 날짜 기준</b>「내일」, 「사흘 뒤」를 상태창 날짜로 계산</div>
+      <div><b>☑️ 지나면 저절로 체크</b>날짜가 지나면 가운뎃줄 → 2턴 뒤 정리</div>
+      <div><b>🧠 AI한테 알려주기</b>남은 약속을 한 줄로 입력창에 넣어줘요</div>
+      <div><b>☁️ 폰 ↔ PC 같이 쓰기</b>내 구글 드라이브로 기기끼리 맞춰요</div>
+    </div>
+    <p class="muted" style="margin:14px 0 0">조아바 독에도 쏙 들어가요. 대화 내용은 내 기기 밖으로 나가지 않아요.</p>
+  </section>
+
+  <section class="card">
+    <h2>자주 묻는 것</h2>
+    <details><summary>버튼을 눌렀는데 코드만 잔뜩 보여요</summary>
+      <p>Tampermonkey(아이폰은 Userscripts 또는 Stay)가 아직 안 깔렸거나 꺼져 있어요. 위 1~2단계를 확인하고, 크롬은 「사용자 스크립트 허용」을 꼭 켜주세요.</p></details>
+    <details><summary>설치 화면이 멈춰서 안 넘어가요 (PC)</summary>
+      <p>Tampermonkey 아이콘 → 대시보드 → 「유틸리티」 → 「URL에서 설치」에 아래 버튼 주소를 붙여넣어도 돼요.
+      <br><button class="btn sub" id="copy" style="margin-top:8px">설치 주소 복사</button></p></details>
+    <details><summary>크랙에서 📧 버튼이 안 보여요</summary>
+      <p>새로고침해 보세요. 아이폰은 주소창 🧩 → Userscripts(또는 Stay)가 이 사이트에서 켜져 있는지 확인해 주세요.</p></details>
+    <details><summary>쓰는 방법은 어디서 봐요?</summary>
+      <p>치매 노트를 열고 제목 옆 <b>?</b> 버튼을 누르면 기능마다 설명이 다 있어요.</p></details>
+  </section>
+
+  <footer>📧 치매 노트 for 랙시들 · 크랙 비공식 팬메이드 도구</footer>
+</div>
+
+<script>
+  const RAW = document.getElementById('install').href;
+  const ua = navigator.userAgent;
+  const isIOS = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const pick = isIOS ? 'ios' : /Android/.test(ua) ? 'and' : 'pc';
+  const tabs = document.querySelectorAll('.tabs button');
+  function show(t) {
+    tabs.forEach(b => b.classList.toggle('on', b.dataset.t === t));
+    document.querySelectorAll('.pane').forEach(p => p.classList.toggle('on', p.id === t));
+  }
+  tabs.forEach(b => b.onclick = () => show(b.dataset.t));
+  show(pick);
+
+  document.getElementById('copy').onclick = async (e) => {
+    try { await navigator.clipboard.writeText(RAW); e.target.textContent = '복사했어요 ✓'; }
+    catch { prompt('이 주소를 복사하세요', RAW); }
+  };
+
+  // 최신 버전 번호 보여주기 (실패하면 그냥 둠)
+  fetch(RAW, { cache: 'no-store' }).then(r => r.text()).then(t => {
+    const m = t.match(/@version\s+([\d.]+)/);
+    if (m) document.getElementById('ver').textContent = '최신 v' + m[1] + ' · 크랙(crack.wrtn.ai) 전용';
+  }).catch(() => {});
+</script>
+</body>
+</html>

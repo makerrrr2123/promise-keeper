@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         치매 노트 for 랙시들
 // @namespace    promise-keeper.crack
-// @version      1.1.11
+// @version      1.1.12
 // @description  캐릭터 채팅에서 유저와 캐릭터의 약속, 미션을 찾아 투두리스트로 정리해요. 이야기 속 날짜 기준. PC·아이폰·갤럭시 지원.
 // @updateURL    https://raw.githubusercontent.com/makerrrr2123/promise-keeper/main/promise-keeper.user.js
 // @downloadURL  https://raw.githubusercontent.com/makerrrr2123/promise-keeper/main/promise-keeper.user.js
@@ -21,8 +21,8 @@
 
 (() => {
   'use strict';
-  const VERSION = '1.1.11';
-  const WHATS_NEW = '🙋 페소 이름 자동 분석중~니욘앤비욘~';
+  const VERSION = '1.1.12';
+  const WHATS_NEW = '잠..지...만요..계속..수정..중...🤖';
   if (window.__promiseKeeperLoaded) return;
   window.__promiseKeeperLoaded = true;
 
@@ -42,6 +42,7 @@
   const KEY_ALERT = 'pk_alerted_v1';
   const KEY_DEL = 'pk_deleted_v1';
   const KEY_TURN = 'pk_turn_v1';
+  const KEY_SYSROOM = 'pk_sysroom_v1'; // 시스템 창이 캐릭터들한테 뜨는 방 (미연시 역하렘 등)
   const KEY_SENT = 'pk_sent_v1'; // 방마다 내가 보낸 최근 메시지 몇 개 (내 캐릭터 이름 찾기용, 이 기기에만 저장)
   const KEY_DRIVE = 'pk_drive_v1';
   async function sget(key, def) {
@@ -290,14 +291,17 @@
     const c = t.charCodeAt(t.length - 2) - 0xac00;
     return c >= 0 && c < 11172 && c % 28 === 20;
   };
-  const isMission = (s) => RE_MISSION_LABEL.test(s) || (RE_MISSION_WORD.test(s) && RE_ORDER.test(s)
-    && !/(실패했|성공했|끝났|완료했|했었|[답랍]시고)/.test(s) && !(toldPast(s) && !RE_ORDER_STRONG.test(s)));
+  // 미션 '제목·안내'일 뿐 할 일이 없는 줄 ("미션: 현재 상황에 대한 발칙한 미션 안내문 ♡", "돌발 미션 발동!")
+  const RE_HEADING = /(안내문|안내|공지|알림|소개|설명|요약|목록|발동|도착|등장|예고|생성|업데이트|창)\s*(?:입니다|이에요|예요)?[\s♡♥❤️💕💖✨!~.…)\]]*$/u;
+  const isHeading = (s) => { const m = s.match(RE_MISSION_LABEL); const core = (m ? m[2] : s).replace(/[*\[\]]/g, '').trim(); return RE_HEADING.test(core) && !RE_ORDER.test(core); };
+  const isMission = (s) => !isHeading(s) && (RE_MISSION_LABEL.test(s) || (RE_MISSION_WORD.test(s) && RE_ORDER.test(s)
+    && !/(실패했|성공했|끝났|완료했|했었|[답랍]시고)/.test(s) && !(toldPast(s) && !RE_ORDER_STRONG.test(s))));
   // 지나간 일 서술이어도 명령형이 들어 있으면 미션 ("'…토벌할 것'이라고 적혀 있었다", "…하라는 명령이 떨어졌다")
 
   // 이 미션이 누구 건지: 'me' | 'other' | ''(모름 → 내 걸로 봄)
   const RE_OWNER = /([가-힣A-Za-z]{1,10})\s?(?:의|에게|한테|에게만)\s?(?:돌발\s?|긴급\s?|히든\s?|서브\s?|메인\s?)?(?:미션|퀘스트|임무|의뢰|지령|선택지|목표)/;
   const RE_CHOICE_HEAD = /^\s*\**\s*\[?\s*([가-힣A-Za-z]{1,10})\s?의\s?(?:선택지|선택)/;
-  function missionOwner(text, after, me, before = [], speaker = '') {
+  function missionOwner(text, after, me, before = [], speaker = '', charSys = false) {
     const m = text.match(RE_OWNER);
     if (m && !/^(시스템|돌발|긴급|히든|서브|메인|오늘|이번|다음|너|당신|우리|너희|모두|전원)$/.test(m[1])) return isMe(m[1], me) ? 'me' : 'other';
     if (/공략\s?대상/.test(text)) return 'other'; // 공략 대상 = 유저 → 캐릭터가 받은 미션
@@ -324,7 +328,48 @@
       const c = l.match(RE_CHOICE_HEAD);
       if (c) return isMe(c[1], me) ? 'me' : 'other';
     }
+    // 시스템 창이 캐릭터들한테 뜨는 방: 나를 콕 집어 준 것만 내 미션 ("너/당신"은 캐릭터를 부르는 말일 수 있어서 안 셈)
+    if (charSys) {
+      // 나를 대상으로 하거나(대상·그녀·내 이름을/에게) 점수·호감도 따기면 캐릭터들 것
+      const aimsMe = /(?<![가-힣])(대상|그녀|그)(?:의|을|를|에게|한테|과|와)(?![가-힣])/.test(text)
+        || me.some((n) => n && new RegExp(`${n}(?:을|를|의|에게|한테|과|와)(?![가-힣])`).test(text));
+      const scoring = /(호감도|점수|만회|공략|어필|환심|마음을\s?얻)/.test(text);
+      // 바로 위 한 줄이 내 것 ("[시스템: (내 이름)에게 퀘스트가 주어졌습니다]", "[(내 이름)의 퀘스트: …]" 다음 줄)
+      const b0 = before[0] || '';
+      const o0 = b0.match(RE_OWNER);
+      if (o0 && isMe(o0[1], me) && !aimsMe && !scoring) return 'me';
+      if (me.some((n) => n && new RegExp(`${n}(?:은|는|이|가|께서|님)(?![가-힣])`).test(text))) return 'me'; // "(내 이름)은 ~하세요"
+      if (/(?<![가-힣])(유저|플레이어)(?:님)?(?:의|에게|는|가)?(?![가-힣])/.test(text)) return 'me';
+      // 시스템이 나한테 "[(캐릭터)에게 ~해라!]" → 내 할 일
+      const toChar = [...roomChars].some((c) => c.length >= 2 && new RegExp(`${c}(?:에게|한테|께)(?![가-힣])`).test(text));
+      if (toChar && !aimsMe && !scoring) return 'me';
+      return 'other';
+    }
     return '';
+  }
+  // 이 방은 시스템 창이 캐릭터들한테 뜨는 방인지 (한 번 알아내면 방마다 기억)
+  let roomChars = new Set(); // 이 방 캐릭터 이름들 (대사하는 사람 + 호감도 표 상대)
+  function charSysRoom(lines, me) {
+    const room = roomKey();
+    const chars = new Set();
+    for (const l of lines) {
+      const sp = speakerOf(l); if (sp && !isMe(sp, me)) chars.add(sp);
+      for (const m of l.matchAll(/(?:→|->|➔|⇒|▶)\s*([가-힣]{2,6})\s*[:：]/gu)) chars.add(m[1]);
+    }
+    roomChars = chars;
+    if (state.sysRoom[room] === me[0]) return true;
+    const isChar = (w) => !isMe(w, me) && [...chars].some((c) => c === w || c.startsWith(w) || c.endsWith(w) || w.endsWith(c));
+    let sc = 0;
+    for (const l0 of lines) {
+      const l = l0.replace(/^[\s*]+/, '');
+      if (/공략\s?대상/.test(l)) sc += 2; // 유저가 '공략 대상' = 캐릭터들이 플레이어
+      const o = l.match(RE_OWNER); if (o && /^\[/.test(l) && isChar(o[1])) sc += 1; // [캐릭터의 미션: …]
+      const c = l.match(RE_CHOICE_HEAD); if (c && isChar(c[1])) sc += 1; // [캐릭터의 선택지]
+      if (/^\[?\s*\d+\s*[.)]/.test(l) && me.some((n) => n && new RegExp(`${n}(?:을|를|의|에게|한테)(?![가-힣])`).test(l))) sc += 2; // 선택지가 나를 대상으로
+      if (sc >= 2) break;
+    }
+    if (sc >= 2) { state.sysRoom[room] = me[0]; sset(KEY_SYSROOM, state.sysRoom); return true; }
+    return false;
   }
 
   // "내일 보자, OO." 같은 헤어질 때 인사: 날짜말 + 보자/봐 뿐, 시각·장소·할 일이 없음
@@ -493,6 +538,7 @@
     const lines = recentLines(full ? 0 : RECENT);
     if (!state.meByRoom[roomKey()]) guessMe(lines);
     const me = meNames();
+    const charSys = me.length ? charSysRoom(lines, me) : false;
     const fallback = { date: realToday(), time: '', loc: '' };
     let base = null;
     const out = [], seen = new Set();
@@ -560,7 +606,7 @@
           for (let k = li + 1; k < lines.length && after.length < 6; k++) { if (storyIn(lines[k])) break; if (lines[k].trim()) after.push(lines[k]); }
           const before = []; // 같은 시스템 창의 바로 위 [ ] 줄들
           for (let k = li - 1; k >= 0 && before.length < 4; k--) { const t = lines[k].trim(); if (!t) continue; if (storyIn(lines[k]) || !/^\**\s*\[/.test(t)) break; before.push(t); }
-          if (missionOwner(ko, after, me, before, speaker) !== 'other') push(missionItem(sents, mIdx, b, speaker, me)); // 캐릭터한테 뜬 미션은 뺌
+          if (missionOwner(ko, after, me, before, speaker, charSys) !== 'other') push(missionItem(sents, mIdx, b, speaker, me)); // 캐릭터한테 뜬 미션은 뺌
           else rejected.push(nk(ko));
         }
 
@@ -656,6 +702,7 @@
     state.remote = await sget(KEY_REMOTE, null);
     state.turnSig = await sget(KEY_TURN, {});
     state.sentByRoom = await sget(KEY_SENT, {});
+    state.sysRoom = await sget(KEY_SYSROOM, {});
     const old = Date.now() - 120 * 86400000; // 지운 기록은 넉 달만
     state.deleted = Object.fromEntries(Object.entries(await sget(KEY_DEL, {})).filter(([, t]) => t > old));
     state.drive = await sgetPriv(KEY_DRIVE, null);
@@ -1248,8 +1295,9 @@
     else {
       const sig = statusSig();
       const old = state.turnSig[room] || '';
-      if (sig && sig !== old) { // 글자가 나오는 중이던 상태창이 마저 나온 건 같은 턴
-        ticked = !!old && !sig.startsWith(old) && !old.startsWith(sig);
+      const at = (x) => { const st = x && storyIn(x); return st ? st.date + ' ' + (st.time || '') : ''; };
+      if (sig && sig !== old && !(old && at(sig) && at(old) && at(sig) < at(old))) { // 위로 스크롤해서 보이는 옛 상태창은 무시
+        ticked = !!old && !sig.startsWith(old) && !old.startsWith(sig); // 글자가 나오는 중이던 상태창이 마저 나온 건 같은 턴
         state.turnSig[room] = sig; sset(KEY_TURN, state.turnSig);
       }
     }
@@ -1519,12 +1567,12 @@
 
   /* ---------- 대화에서 찾아서 바로 할 일에 넣기 ---------- */
   let collecting = Promise.resolve();
-  function collect(manual, quiet) { // 한 번에 하나씩
-    const run = collecting.then(() => collectNow(manual, quiet));
+  function collect(manual, quiet, live = true) { // 한 번에 하나씩
+    const run = collecting.then(() => collectNow(manual, quiet, live));
     collecting = run.catch(() => {});
     return run;
   }
-  async function collectNow(manual, quiet) {
+  async function collectNow(manual, quiet, live = true) { // live: 방금 진행된 턴에서 찾은 것 (아니면 조용히 넣기만)
     scan(manual);
     const room = roomKey();
     const known = new Set([...state.items.filter((i) => i.room === room).map((i) => i.srcKey || keyOf(i)), ...(state.dismissed[room] || [])]);
@@ -1534,6 +1582,8 @@
       if (i.room !== room || !i.srcKey || i.edited || i.manual) return true;
       if (i.cat === 'meet') { const t = nk(i.text); return still.has(i.srcKey) || !state.byes.some((r) => r.length >= 3 && t.endsWith(r)); }
       if (i.cat !== 'mission') return true;
+      if (isHeading(i.text || '') || isHeading(i.summary || '')) return false; // 미션 제목·안내 줄이 잘못 저장된 것
+      if (still.has(i.srcKey)) return true; // 지금 규칙으로도 찾아지는 건 그대로 (같은 문장이 다른 데서 걸러져도 안 지움)
       const core = nk(missionCore(i.text || i.summary || ''));
       return !(core.length >= 6 && state.rejected.some((r) => r.includes(core)));
     });
@@ -1544,11 +1594,13 @@
       const k = srcKeyOf(c);
       if (known.has(k) || known.has(keyOf(c))) continue; // 이미 있거나, 내가 뺀 것
       known.add(k);
-      state.items.push({ id: uid(), memo: '', done: false, room, roomTitle: roomTitle(), createdAt: Date.now() + n, ...c, srcKey: k, isNew: true });
+      const it = { id: uid(), memo: '', done: false, room, roomTitle: roomTitle(), createdAt: Date.now() + n, ...c, srcKey: k };
+      if (live || !quiet) it.isNew = true;
+      state.items.push(it);
       n++;
     }
     if (n) await persist();
-    if (n && quiet && !state.open) { state.unread[room] = (state.unread[room] || 0) + n; await sset(KEY_UNREAD, state.unread); }
+    if (n && quiet && live && !state.open) { state.unread[room] = (state.unread[room] || 0) + n; await sset(KEY_UNREAD, state.unread); }
     if (n && !quiet) toast(`대화에서 ${n}개 찾아서 넣었어요 📧`);
     else if (manual) toast('새로 찾은 건 없어요');
     return n;
@@ -1955,7 +2007,7 @@
     document.addEventListener('visibilitychange', () => { if (!document.hidden) checkRemote(false); });
     const s = liveStory(); if (s) saveStory(s);
     place(); render();
-    let lastInLen = 0, lastInText = '';
+    let lastInLen = 0, lastInText = '', lastSendAt = 0;
     setInterval(() => {
       if (document.hidden) return;
       if (!document.documentElement.contains(host)) document.documentElement.append(host);
@@ -1963,7 +2015,7 @@
       const inp = findInput()?.n; // 내가 메시지를 보냈는지 (입력창이 비워짐)
       const txt = inp ? (inp.value ?? inp.textContent ?? '').trim() : '';
       const len = txt.length;
-      if (lastInLen >= 2 && len === 0) { rememberSent(lastInText); tickTurn(true); }
+      if (lastInLen >= 2 && len === 0) { lastSendAt = Date.now(); rememberSent(lastInText); tickTurn(true); }
       lastInLen = len; if (len) lastInText = txt;
     }, isMobile() ? 1500 : 800);
     addEventListener('resize', place);
@@ -1971,18 +2023,37 @@
     window.visualViewport?.addEventListener('scroll', place);
     let lastPath = location.pathname;
     setInterval(() => {
-      if (location.pathname !== lastPath) { lastPath = location.pathname; state.editingId = null; state.candidates = []; state.who = ''; render(); setTimeout(checkDue, 1500); }
+      if (location.pathname !== lastPath) { lastPath = location.pathname; state.editingId = null; state.candidates = []; state.who = ''; render(); }
     }, 800);
     // 새 턴이 출력되면 (글자가 다 나오고 2.5초 조용해지면) 대화를 훑어서 새 기억은 할 일에 넣고 빨간 점
     let turnTimer = null, turnFirst = 0, forcedN = 0;
     let pending = false;
+    // 알림은 내가 플레이할 때만: 메시지를 보낸 뒤 몇 분, 또는 새 상태창이 나왔을 때.
+    // 페이지를 열거나, 다른 앱 갔다 오거나, 위로 스크롤해서 옛 대화가 불러와질 땐 조용히 넣기만 함
+    let liveUntil = 0, scannedRoom = '', seenSigs = new Set(), latestAt = '';
+    const sigAt = (sig) => { const st = storyIn(sig); return st ? st.date + ' ' + (st.time || '') : ''; };
+    // 새 상태창인지: 처음 보는 글이고, 이야기 시각이 지금까지 본 것보다 앞서지 않음 (위로 스크롤해서 옛 상태창이 보이는 건 새 턴 아님)
+    const isNewTurnSig = (sig) => {
+      if (!sig || seenSigs.has(sig) || [...seenSigs].some((x) => x.startsWith(sig) || sig.startsWith(x))) return false;
+      const at = sigAt(sig);
+      return !at || !latestAt || at >= latestAt;
+    };
+    const noteSig = (sig) => { if (!sig) return; seenSigs.add(sig); if (seenSigs.size > 60) seenSigs.delete(seenSigs.values().next().value); const at = sigAt(sig); if (at > latestAt) latestAt = at; };
     const quietScan = async () => {
       if (document.hidden) { pending = true; return; } // 다른 앱·탭 보는 중이면 돌아왔을 때
       if (state.editingId) return;
       pending = false;
-      const n = await collect(false, true);
+      const room = roomKey();
+      const sig = statusSig(), old = state.turnSig[room] || '';
+      const first = scannedRoom !== room; // 이 방에 들어와서 처음 훑기 = 기준만 잡음
+      scannedRoom = room;
+      if (first) { liveUntil = 0; lastSendAt = 0; seenSigs = new Set(); latestAt = ''; noteSig(old); }
+      else if (isNewTurnSig(sig)) liveUntil = Date.now() + 3 * 60000; // 새 상태창 = 새 턴
+      noteSig(sig);
+      const live = !first && (Date.now() < liveUntil || Date.now() - lastSendAt < 3 * 60000);
+      const n = await collect(false, true, live);
       await tickTurn(false);
-      await checkDue();
+      if (live) await checkDue(); // 📅 그날 알림도 플레이 중에만
       if (n) render(); else updateDot();
     };
     const idle = (fn) => (window.requestIdleCallback ? requestIdleCallback(() => fn(), { timeout: 3000 }) : setTimeout(fn, 50));

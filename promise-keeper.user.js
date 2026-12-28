@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         치매 노트 for 랙시들
 // @namespace    promise-keeper.crack
-// @version      1.1.13
+// @version      1.1.14
 // @description  캐릭터 채팅에서 유저와 캐릭터의 약속, 미션을 찾아 투두리스트로 정리해요. 이야기 속 날짜 기준. PC·아이폰·갤럭시 지원.
 // @updateURL    https://raw.githubusercontent.com/makerrrr2123/promise-keeper/main/promise-keeper.user.js
 // @downloadURL  https://raw.githubusercontent.com/makerrrr2123/promise-keeper/main/promise-keeper.user.js
@@ -21,7 +21,7 @@
 
 (() => {
   'use strict';
-  const VERSION = '1.1.13';
+  const VERSION = '1.1.14';
   const WHATS_NEW = '잠..지...만요..계속..수정..중...🤖';
   if (window.__promiseKeeperLoaded) return;
   window.__promiseKeeperLoaded = true;
@@ -45,6 +45,31 @@
   const KEY_SYSROOM = 'pk_sysroom_v1'; // 시스템 창이 캐릭터들한테 뜨는 방 (미연시 역하렘 등)
   const KEY_SENT = 'pk_sent_v1'; // 방마다 내가 보낸 최근 메시지 몇 개 (내 캐릭터 이름 찾기용, 이 기기에만 저장)
   const KEY_DRIVE = 'pk_drive_v1';
+  // 한 곳이 지워져도(업데이트·재설치로 확장 저장소가 비거나, 사이트가 localStorage를 비워도) 남도록 IndexedDB에도 한 벌 더
+  const idb = (() => {
+    let p;
+    const open = () => p || (p = new Promise((res, rej) => {
+      try { const r = indexedDB.open('chimae-note', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); } catch (e) { rej(e); }
+    }));
+    const tx = (mode, fn) => Promise.race([
+      open().then((db) => new Promise((res, rej) => { const t = db.transaction('kv', mode); const q = fn(t.objectStore('kv')); t.oncomplete = () => res(q && q.result); t.onerror = () => rej(t.error); })),
+      new Promise((res) => setTimeout(() => res(null), 1500)), // 사파리에서 가끔 멈춰도 기다리지 않게
+    ]).catch(() => null);
+    return { get: (k) => tx('readonly', (st) => st.get(k)), set: (k, v) => tx('readwrite', (st) => st.put(v, k)) };
+  })();
+  async function sgetEvery(key) { // 저장소 세 곳에 있는 값 전부
+    const out = [];
+    const parse = (v) => { try { return typeof v === 'string' ? JSON.parse(v) : v; } catch { return null; } };
+    try {
+      let v = null;
+      if (typeof GM !== 'undefined' && GM.getValue) v = await GM.getValue(key, null);
+      else if (typeof GM_getValue === 'function') v = GM_getValue(key, null);
+      if (v != null) out.push(parse(v));
+    } catch {}
+    try { const v = localStorage.getItem(key); if (v) out.push(parse(v)); } catch {}
+    const v = await idb.get(key); if (v) out.push(parse(v));
+    return out.filter((x) => x != null);
+  }
   async function sget(key, def) {
     try {
       let v = null;
@@ -61,6 +86,7 @@
       if (typeof GM !== 'undefined' && GM.setValue) await GM.setValue(key, json);
       else if (typeof GM_setValue === 'function') GM_setValue(key, json);
     } catch {}
+    idb.set(key, json);
   }
 
   // 드라이브 주소·비밀번호는 사이트(크랙)가 읽을 수 없는 확장 저장소에만
@@ -690,8 +716,27 @@
     view: 'list', who: '', showPast: false, turnSig: {}, alerted: {}, remote: null, newVer: '', deleted: {}, drive: null, driveBusy: false, driveEdit: false,
   };
   async function load() {
-    state.items = (await sget(KEY_ITEMS, [])).map((i) => ({ cat: 'meet', who: '', summary: '', ...i }))
+    const old = Date.now() - 120 * 86400000; // 지운 기록은 넉 달만
+    const delAll = Object.assign({}, ...(await sgetEvery(KEY_DEL)).reverse());
+    state.deleted = Object.fromEntries(Object.entries(delAll).filter(([, t]) => t > old));
+    // 할 일은 저장소 세 곳을 합쳐서 읽기: 한 곳이 비어 있어도 직접 쓴 할 일이 안 사라지게
+    const byId = new Map(), byKey = new Map();
+    const t = (i) => i.updatedAt || i.createdAt || 0;
+    for (const arr of await sgetEvery(KEY_ITEMS)) {
+      if (!Array.isArray(arr)) continue;
+      for (const i of arr) {
+        if (!i || !i.id || state.deleted[i.id]) continue;
+        const k = i.room + '|' + (i.srcKey || ''), cur = byId.get(i.id) || (i.srcKey ? byKey.get(k) : null);
+        if (cur && t(cur) >= t(i)) continue;
+        if (cur) byId.delete(cur.id);
+        byId.set(i.id, i); if (i.srcKey) byKey.set(k, i);
+      }
+    }
+    state.items = [...byId.values()].map((i) => ({ cat: 'meet', who: '', summary: '', ...i }))
       .filter((i) => CATS[i.cat]); // 예전 버전의 수업/일정/목표 분류는 정리
+    let fixed = false;
+    for (const i of state.items) if (i.manual && i.autoDone && i.done) { i.done = false; delete i.autoDone; delete i.autoTurns; fixed = true; } // 직접 쓴 건 저절로 체크 안 함 → 예전에 체크된 것 되살리기
+    if (fixed || state.items.length > (await sget(KEY_ITEMS, [])).length) sset(KEY_ITEMS, state.items);
     state.storyByRoom = await sget(KEY_STORY, {});
     state.meByRoom = await sget(KEY_ME, {});
     state.dismissed = await sget(KEY_DISMISS, {});
@@ -703,8 +748,6 @@
     state.turnSig = await sget(KEY_TURN, {});
     state.sentByRoom = await sget(KEY_SENT, {});
     state.sysRoom = await sget(KEY_SYSROOM, {});
-    const old = Date.now() - 120 * 86400000; // 지운 기록은 넉 달만
-    state.deleted = Object.fromEntries(Object.entries(await sget(KEY_DEL, {})).filter(([, t]) => t > old));
     state.drive = await sgetPriv(KEY_DRIVE, null);
   }
   const persist = () => { schedulePush(); return sset(KEY_ITEMS, state.items); };
@@ -868,7 +911,7 @@
     .panel.sheet { left: 0 !important; right: 0 !important; top: auto !important; width: 100%; max-height: 90vh; max-height: 90dvh;
       border-radius: 18px 18px 0 0; padding-bottom: env(safe-area-inset-bottom); }
     /* 바깥을 누르거나 스크롤하면 아래로 작게 접혀요 (누르면 다시 커짐) */
-    .panel.shrunk { max-height: min(30vh, 230px) !important; max-height: min(30dvh, 230px) !important; cursor: pointer;
+    .panel.shrunk { max-height: min(24vh, 180px) !important; max-height: min(24dvh, 180px) !important; cursor: pointer;
       box-shadow: 0 -4px 18px rgba(0,0,0,.22); transition: max-height .18s ease; }
     .panel.shrunk .info, .panel.shrunk .notice, .panel.shrunk .filters, .panel.shrunk .foot, .panel.shrunk .grip,
     .panel.shrunk .head .seg, .panel.shrunk .head .gear, .panel.shrunk .head .qbtn { display: none; }
@@ -1146,16 +1189,14 @@
     if (sheet) {
       const vv = window.visualViewport;
       const kb = vv ? Math.max(0, innerHeight - (vv.height + vv.offsetTop)) : 0;
-      let bot = kb;
-      if (state.mini) { const f = findInput(); if (f) bot = Math.max(kb, Math.min(innerHeight * 0.5, innerHeight - f.r.top + 4)); } // 접혔을 땐 채팅 입력칸 바로 위에
-      panel.style.cssText = `bottom:${bot}px;` + (kb && !state.mini ? `max-height:${Math.round(vv.height - 8)}px;` : '');
+      panel.style.cssText = `bottom:${kb}px;` + (kb && !state.mini ? `max-height:${Math.round(vv.height - 8)}px;` : '');
       placeToast();
       return;
     }
     if (state.mini) { // 접힌 동안엔 화면 맨 아래에 붙여서 로그가 보이게
       const fr = fab.getBoundingClientRect(), W = Math.min(400, innerWidth - 16);
       const leftSide = fr.width ? fr.left + fr.width / 2 < innerWidth / 2 : false;
-      panel.style.cssText = `bottom:8px;` + (leftSide ? `left:${Math.min(Math.max(8, fr.left), innerWidth - W - 8)}px;` : `right:${Math.min(Math.max(8, innerWidth - fr.right), innerWidth - W - 8)}px;`);
+      panel.style.cssText = `bottom:0;border-radius:14px 14px 0 0;` + (leftSide ? `left:${Math.min(Math.max(8, fr.left), innerWidth - W - 8)}px;` : `right:${Math.min(Math.max(8, innerWidth - fr.right), innerWidth - W - 8)}px;`);
       placeToast();
       return;
     }
@@ -1284,7 +1325,7 @@
     const today = todayOf(room);
     let n = 0;
     for (const i of state.items) {
-      if (i.room !== room || i.done || i.autoSkip || !i.date || i.date >= today) continue;
+      if (i.room !== room || i.done || i.autoSkip || i.manual || !i.date || i.date >= today) continue; // 직접 쓴 건 내가 체크할 때까지 그대로
       i.done = true; i.autoDone = true; i.autoTurns = 0; i.updatedAt = Date.now(); n++;
     }
     return n;

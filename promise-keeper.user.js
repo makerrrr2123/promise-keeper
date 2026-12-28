@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         치매 노트 for 랙시들
 // @namespace    promise-keeper.crack
-// @version      1.1.9
+// @version      1.1.11
 // @description  캐릭터 채팅에서 유저와 캐릭터의 약속, 미션을 찾아 투두리스트로 정리해요. 이야기 속 날짜 기준. PC·아이폰·갤럭시 지원.
 // @updateURL    https://raw.githubusercontent.com/makerrrr2123/promise-keeper/main/promise-keeper.user.js
 // @downloadURL  https://raw.githubusercontent.com/makerrrr2123/promise-keeper/main/promise-keeper.user.js
@@ -21,8 +21,8 @@
 
 (() => {
   'use strict';
-  const VERSION = '1.1.9';
-  const WHATS_NEW = '🔧 소소한 오류를 고쳤어요.. 🍕 피자 먹고 싶다';
+  const VERSION = '1.1.11';
+  const WHATS_NEW = '🙋 페소 이름 자동 분석중~니욘앤비욘~';
   if (window.__promiseKeeperLoaded) return;
   window.__promiseKeeperLoaded = true;
 
@@ -42,6 +42,7 @@
   const KEY_ALERT = 'pk_alerted_v1';
   const KEY_DEL = 'pk_deleted_v1';
   const KEY_TURN = 'pk_turn_v1';
+  const KEY_SENT = 'pk_sent_v1'; // 방마다 내가 보낸 최근 메시지 몇 개 (내 캐릭터 이름 찾기용, 이 기기에만 저장)
   const KEY_DRIVE = 'pk_drive_v1';
   async function sget(key, def) {
     try {
@@ -654,6 +655,7 @@
     state.alerted = await sget(KEY_ALERT, {});
     state.remote = await sget(KEY_REMOTE, null);
     state.turnSig = await sget(KEY_TURN, {});
+    state.sentByRoom = await sget(KEY_SENT, {});
     const old = Date.now() - 120 * 86400000; // 지운 기록은 넉 달만
     state.deleted = Object.fromEntries(Object.entries(await sget(KEY_DEL, {})).filter(([, t]) => t > old));
     state.drive = await sgetPriv(KEY_DRIVE, null);
@@ -674,11 +676,29 @@
     const room = roomKey();
     if (!lines) { if (meCache.room === room) return meCache.name; lines = recentLines(30000); }
     let name = '';
+    // 0) 호감도 표 "OO → 캐릭터: 20%" (여러 줄 왼쪽에 반복되는 이름 = 나)
+    const arrow = new Map(), targets = new Set(), speakers = new Set();
+    for (const l of lines) {
+      const sp = speakerOf(l); if (sp) speakers.add(sp);
+      for (const m of l.matchAll(/([가-힣]{2,5})\s*(?:→|->|➔|⇒|▶|➡️?)\s*([가-힣]{2,6})\s*[:：]\s*[-+]?\d/gu)) {
+        if (m[1] === m[2]) continue;
+        targets.add(m[2]);
+        (arrow.get(m[1]) || arrow.set(m[1], new Set()).get(m[1])).add(m[2]);
+      }
+    }
+    const arrowMe = [...arrow].filter(([w, t]) => t.size >= 2 && !targets.has(w)).sort((a, b) => b[1].size - a[1].size)[0];
     let hm = null;
-    for (let i = lines.length - 1; i >= 0 && !hm; i--) hm = lines[i].match(/([가-힣]{2,5})의\s?호감도/);
-    if (hm) name = hm[1];
+    // 1) "OO의 호감도" — 대사하는 캐릭터나 호감도 표의 상대 이름이면 건너뜀 ("도윤의 호감도가 올랐다")
+    for (let i = lines.length - 1; i >= 0 && !hm && !arrowMe; i--) {
+      for (const m of lines[i].matchAll(/([가-힣]{2,5})의\s?호감도/g)) {
+        if (speakers.has(m[1]) || targets.has(m[1])) continue;
+        hm = m; break;
+      }
+    }
+    if (arrowMe) name = arrowMe[0];
+    else if (hm) name = hm[1];
     else {
-      const chars = new Set();
+      const chars = new Set([...targets, ...speakers]);
       for (const l of lines) {
         const sp = speakerOf(l); if (sp) chars.add(sp);
         for (const m of l.matchAll(/\[?\s*([가-힣]{2,5})\s?의\s?선택지/g)) chars.add(m[1]);
@@ -686,6 +706,27 @@
       }
       const isChar = (w) => [...chars].some((c) => c === w || c.endsWith(w) || w.endsWith(c));
       const score = new Map(), kinds = new Map();
+      // 2) 내가 보낸 메시지: 내 캐릭터를 3인칭으로 쓴 이름 ("*하린은 도윤 뒤에 숨었다*") → 한 번에 4점
+      for (const t of state.sentByRoom[room] || []) {
+        for (const m of t.matchAll(/(?<![가-힣])([가-힣]{2,4}?)(은|는|이가|이|가)\s/g)) {
+          if (m[1].length < 2 || NOT_NAME.has(m[1]) || isChar(m[1])) continue;
+          score.set(m[1], (score.get(m[1]) || 0) + 4);
+          (kinds.get(m[1]) || kinds.set(m[1], new Set()).get(m[1])).add('sent');
+        }
+      }
+      // 3) 캐릭터가 대사로 나를 부르는 이름 ("잊지 마, 하린." "하린아") → 한 번에 2점 (성 뺀 이름은 아래에서 합침)
+      const voc = new Map();
+      for (const l of lines) {
+        const sp = speakerOf(l); if (!sp) continue;
+        const say = koreanOnly(l.replace(SPEAKER_RE, ''));
+        for (const m of say.matchAll(/[,，]\s*([가-힣]{2,4}?)(?:아|야|씨|님)?\s*[.!?…~"”']/g)) voc.set(m[1], (voc.get(m[1]) || 0) + 1);
+        for (const m of say.matchAll(/(?<![가-힣])([가-힣]{2,3})(아|야)(?=[,!.?~\s]|$)/g)) if (hasBatchim(m[1]) === (m[2] === '아')) voc.set(m[1], (voc.get(m[1]) || 0) + 1); // 하린아 / 지호야
+      }
+      for (const [w, n] of voc) {
+        if (NOT_NAME.has(w) || isChar(w)) continue;
+        score.set(w, (score.get(w) || 0) + 2 * n);
+        (kinds.get(w) || kinds.set(w, new Set()).get(w)).add('voc');
+      }
       const add = (w, k, pt) => {
         if (w.length < 2 || NOT_NAME.has(w) || isChar(w)) return;
         score.set(w, (score.get(w) || 0) + pt);
@@ -697,6 +738,14 @@
         if (speakerOf(l)) continue; // 지문·시스템 줄만
         for (const m of l.matchAll(/(?<![가-힣])([가-힣]{2,4}?)(이|가|은|는|의|을|를|에게|한테|와|과|이랑|랑)(?![가-힣])/g)) add(m[1], m[2], 1);
       }
+      // "하린"(부르는 이름) 과 "유하린"(지문) 은 같은 사람 → 긴 이름으로 합침
+      for (const [w, sc] of [...score]) {
+        if (w.length !== 2) continue;
+        const full = [...score.keys()].find((f) => f.length === 3 && f.endsWith(w));
+        if (!full) continue;
+        score.set(full, score.get(full) + sc); score.delete(w);
+        for (const k of kinds.get(w)) kinds.get(full).add(k);
+      }
       // 점수: 나온 횟수 + 조사가 여러 가지면 +2 + "성+이름" 세 글자면 +3 → 4점 이상이고 2등보다 2점 넘게 앞설 때만
       const ranked = [...score].map(([w, sc]) => [w, sc, sc + (kinds.get(w).size >= 2 ? 2 : 0) + (w.length === 3 && SURNAME.has(w[0]) ? 3 : 0)])
         .filter(([, sc]) => sc >= 2).sort((a, b) => b[2] - a[2]);
@@ -705,6 +754,14 @@
     }
     meCache = { room, name };
     return name;
+  }
+  function rememberSent(t) {
+    if (!t || t.length < 4 || /^\(기억:/.test(t)) return; // 「AI한테 알려주기」 글은 빼고
+    const room = roomKey(), list = (state.sentByRoom[room] || []).filter((x) => x !== t);
+    list.push(t.slice(0, 400));
+    state.sentByRoom[room] = list.slice(-12);
+    sset(KEY_SENT, state.sentByRoom);
+    if (!state.meByRoom[room]) meCache.room = ''; // 다음에 이름 다시 추측
   }
   function meRaw() { return state.meByRoom[roomKey()] || guessMe(); }
   function meNames() {
@@ -1898,15 +1955,16 @@
     document.addEventListener('visibilitychange', () => { if (!document.hidden) checkRemote(false); });
     const s = liveStory(); if (s) saveStory(s);
     place(); render();
-    let lastInLen = 0;
+    let lastInLen = 0, lastInText = '';
     setInterval(() => {
       if (document.hidden) return;
       if (!document.documentElement.contains(host)) document.documentElement.append(host);
       place();
       const inp = findInput()?.n; // 내가 메시지를 보냈는지 (입력창이 비워짐)
-      const len = inp ? (inp.value ?? inp.textContent ?? '').trim().length : 0;
-      if (lastInLen >= 2 && len === 0) tickTurn(true);
-      lastInLen = len;
+      const txt = inp ? (inp.value ?? inp.textContent ?? '').trim() : '';
+      const len = txt.length;
+      if (lastInLen >= 2 && len === 0) { rememberSent(lastInText); tickTurn(true); }
+      lastInLen = len; if (len) lastInText = txt;
     }, isMobile() ? 1500 : 800);
     addEventListener('resize', place);
     window.visualViewport?.addEventListener('resize', place);

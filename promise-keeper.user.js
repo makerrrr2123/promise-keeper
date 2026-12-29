@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         치매 노트 for 랙시들
 // @namespace    promise-keeper.crack
-// @version      1.1.37
+// @version      1.1.38
 // @description  캐릭터 채팅에서 유저와 캐릭터의 약속, 미션을 찾아 투두리스트로 정리해요. 이야기 속 날짜 기준. PC·아이폰·갤럭시 지원.
 // @updateURL    https://raw.githubusercontent.com/makerrrr2123/promise-keeper/main/promise-keeper.user.js
 // @downloadURL  https://raw.githubusercontent.com/makerrrr2123/promise-keeper/main/promise-keeper.user.js
@@ -22,8 +22,8 @@
 
 (() => {
   'use strict';
-  const VERSION = '1.1.37';
-  const WHATS_NEW = '🔔 새 버전 나오면 📧이 반짝 · 💌 캐릭터끼리 한 약속은 쏙 빼요 · 📧 버튼은 분홍→주황';
+  const VERSION = '1.1.38';
+  const WHATS_NEW = '분석중~💃';
   if (window.__promiseKeeperLoaded) return;
   window.__promiseKeeperLoaded = true;
 

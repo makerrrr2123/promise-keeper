@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         치매 노트 for 랙시들
 // @namespace    promise-keeper.crack
-// @version      1.1.36
+// @version      1.1.37
 // @description  캐릭터 채팅에서 유저와 캐릭터의 약속, 미션을 찾아 투두리스트로 정리해요. 이야기 속 날짜 기준. PC·아이폰·갤럭시 지원.
 // @updateURL    https://raw.githubusercontent.com/makerrrr2123/promise-keeper/main/promise-keeper.user.js
 // @downloadURL  https://raw.githubusercontent.com/makerrrr2123/promise-keeper/main/promise-keeper.user.js
@@ -22,8 +22,8 @@
 
 (() => {
   'use strict';
-  const VERSION = '1.1.36';
-  const WHATS_NEW = '📧 버튼 색은 분홍→주황으로';
+  const VERSION = '1.1.37';
+  const WHATS_NEW = '🔔 새 버전 나오면 📧이 반짝 · 💌 캐릭터끼리 한 약속은 쏙 빼요 · 📧 버튼은 분홍→주황';
   if (window.__promiseKeeperLoaded) return;
   window.__promiseKeeperLoaded = true;
 
@@ -244,7 +244,8 @@
     if (/모레/.test(text)) date = addDays(today, 2);
     if (/글피/.test(text)) date = addDays(today, 3);
     if ((m = text.match(new RegExp(`${NUM}\\s?일\\s?(?:뒤|후|만에|안에)`)))) date = addDays(today, numOf(m[1]));
-    if ((m = text.match(new RegExp(`${NUM}\\s?주\\s?(?:뒤|후|만에)`)))) date = addDays(today, 7 * numOf(m[1]));
+    if ((m = text.match(new RegExp(`${NUM}\\s?주\\s?(?:뒤|후|만에|안에|이내)`)))) date = addDays(today, 7 * numOf(m[1]));
+    if ((m = text.match(/(?<![가-힣])(일|이|삼)주일\s?(?:뒤|후|만에|안에|이내)/))) date = addDays(today, 7 * { 일: 1, 이: 2, 삼: 3 }[m[1]]); // 일주일 안에
     if ((m = text.match(/(하루|이틀|사흘|나흘|닷새|엿새|이레|열흘|보름)\s?(?:뒤|후|안에|이내|만에|있다가)/))) date = addDays(today, NATIVE_DAYS[m[1]]);
     if ((m = text.match(new RegExp(`${NUM}\\s?(?:달|개월)\\s?(?:뒤|후|만에)`)))) { const d = new Date(today); d.setMonth(d.getMonth() + numOf(m[1])); date = d; }
     if ((m = text.match(new RegExp(`${NUM}\\s?(?:년|해)\\s?(?:뒤|후|만에)`)))) { const d = new Date(today); d.setFullYear(d.getFullYear() + numOf(m[1])); date = d; }
@@ -286,9 +287,14 @@
       if (h <= 23 && min < 60) time = `${pad(h)}:${pad(min)}`;
     } else if ((m = text.match(/(\d{1,2}):(\d{2})/))) {
       time = `${pad(+m[1])}:${m[2]}`;
+    } else if (/(?<![가-힣])정오/.test(text)) {
+      time = '12:00';
+    } else if (/(?<![가-힣])자정/.test(text)) {
+      time = '00:00'; midnight = true; // 자정 = 그날 밤 12시 = 다음날 0시
     }
-    if (!date && time) date = base.time && time < base.time && !/오늘/.test(text) ? addDays(today, 1) : today; // 23:40에 "0400시" → 다음날
-    if (midnight && date) date = addDays(date, 1);
+    let autoNext = false;
+    if (!date && time) { if (base.time && time < base.time && !/오늘/.test(text)) { date = addDays(today, 1); autoNext = true; } else date = today; } // 23:40에 "0400시" → 다음날
+    if (midnight && date && !autoNext) date = addDays(date, 1);
     return { date: date ? toDateStr(date) : '', time };
   }
 
@@ -334,6 +340,7 @@
     /(?:데리러|마중)\s?(?:갈게|갈께|올게|나갈게|나올래|와)/,
     /(?<!업)데이트\s?(?:하자|할래|신청|가자|약속|하기로)/,
     new RegExp(`${W}[^.!?]{0,25}?(?:보자|봐요|봐|봬요|뵐게요|봅시다)(?![가-힣])`),
+    new RegExp(`${W}[^.!?]{0,25}?만나(?![가-힣?])`), // "내일 오전 10시에 강당에서 만나." (반말로 끝)
     /에서\s?기다릴(?:게|께|테니)/,
     new RegExp(`${W}[^.!?]{0,30}?${RE_COME.source}`), // "내일 운동장에 얼굴 비추는 거 잊지 마"
   ];
@@ -473,14 +480,27 @@
 
   function isMe(p, me) { return !!p && me.some((n) => n && (p === n || (p.length >= 2 && n.endsWith(p)) || p.endsWith(n))); }
 
+  // 캐릭터가 다른 캐릭터 이름을 부르며 한 말 ("도윤아, 내일 7시에 보자" / "…보자, 지호.") → 캐릭터끼리 약속
+  const VOC_SUF = '(?:아|야|씨|님|선배님?|형|오빠|누나|언니|쌤)';
+  const RE_VOC_HEAD = new RegExp(`^["“'‘\\s]*([가-힣]{1,6}?)${VOC_SUF}?\\s?[,，.!]|^["“'‘\\s]*([가-힣]{1,6}?)(?:아|야)\\s`);
+  const RE_VOC_TAIL = new RegExp(`[,，]\\s?([가-힣]{1,6}?)${VOC_SUF}?\\s?[.!?~…]*$`);
+  const isRoomChar = (w, me) => !!w && !isMe(w, me) && [...roomChars].some((c) => c === w || (w.length >= 2 && (c.startsWith(w) || c.endsWith(w))));
+  const charName = (w) => [...roomChars].find((c) => c === w) || [...roomChars].find((c) => c.endsWith(w) || c.startsWith(w)) || w;
+  function calledChar(s, line, me) { // 부른 캐릭터 이름 (없으면 '')
+    for (const t of [s, line]) { if (!t) continue; const m = t.match(RE_VOC_HEAD); if (m && isRoomChar(m[1] || m[2], me)) return charName(m[1] || m[2]); }
+    const m = s.match(RE_VOC_TAIL);
+    return m && isRoomChar(m[1], me) ? charName(m[1]) : '';
+  }
+
   // 유저와 캐릭터가 만나는 약속인지 판단 → { who } 또는 null
-  function meetCheck(s, speaker, me) {
+  function meetCheck(s, speaker, me, line = '') {
     const direct = RE_MEET_DIRECT.some((r) => r.test(s));
     const soft = !direct && RE_MEET_SOFT.some((r) => r.test(s));
     if (!direct && !soft) return null;
     if (RE_NEG.test(s) || RE_REPORTED.test(s) || RE_WISH.test(s) || RE_PAST.test(s)) return null;
     const mentionsMe = me.some((n) => n && s.includes(n));
     const speakerIsMe = isMe(speaker, me);
+    if (speaker && !speakerIsMe && !mentionsMe && calledChar(s, line, me)) return null; // 캐릭터가 다른 캐릭터한테 한 약속
     // "알바하기로 했어" 같은 혼자 일정은 제외 (우리/같이/너 등이 있거나 '약속'이어야 함)
     if (soft && !RE_JOINT.test(s) && !mentionsMe && !/약속/.test(s)) return null;
     const wordOnly = soft && !RE_MEET_SOFT.slice(1).some((r) => r.test(s)); // '약속'이란 말 하나로만 걸림
@@ -490,6 +510,7 @@
       if (!(speakerIsMe || mentionsMe)) return null; // 캐릭터가 다른 사람이랑 한 약속
       who = pm[1];
     }
+    if (!who && (speakerIsMe || !speaker)) who = calledChar(s, line, me); // 내가 "도윤아, 내일 보자" → 도윤
     return { who, wordOnly };
   }
 
@@ -547,7 +568,9 @@
     if (m) {
       const obj = [m[1], m[2]].filter((w) => w && !DATE_WORD.test(w)).join(' ');
       const v = { 가자: '가기로', 갈래: '가기로', 먹자: '먹기로', 먹을래: '먹기로', 보자: '보기로', 볼래: '보기로', 하자: '하기로', 가: '가기로' }[m[3]];
-      return `같이 ${obj ? obj + ' ' : ''}${v} 함`;
+      const pre = t.slice(0, m.index).trim().split(/\s+/).pop() || '';
+      const meal = /^(아침|점심|저녁|밥|야식|브런치|커피|술)$/.test(pre) ? `${pre} ` : ''; // "내일 점심 같이 먹자" → 점심 같이 먹기로 함
+      return `${meal}같이 ${obj ? obj + ' ' : ''}${v} 함`;
     }
     const ev = t.match(/(파티|축제|공연|콘서트|영화|여행|불꽃놀이|경기|무도회|바다)/);
     if (ev) return `${ev[1]} 같이 가기로 함`;
@@ -569,6 +592,7 @@
       const ro = (w) => w + (hasBatchim(w) && (w.charCodeAt(w.length - 1) - 0xac00) % 28 !== 8 ? '으로' : '로');
       return [it.who && josa(it.who, '이', '가'), it.place && ro(it.place), act].filter(Boolean).join(' ');
     }
+    if (act === '기다리기로 함') return [it.who && josa(it.who, '이', '가'), it.place && `${it.place}에서`, act].filter(Boolean).join(' '); // 지호가 영화관 앞에서 기다리기로 함
     if (act === '오라고 함') return [it.who && josa(it.who, '이', '가'), it.place && `${it.place}에`, act].filter(Boolean).join(' '); // 하린이 운동장에 오라고 함
     const parts = [];
     if (it.place) parts.push(`${it.place}에서`);
@@ -729,7 +753,7 @@
         sents.forEach((s, i) => {
           if (mIdx.includes(i) || s.length < 3 || s.length > 220) return;
           if (isFarewell(s, me) || isVague(s, sents[i - 1])) { byes.push(nk(s)); return; } // 인사·막연한 말 → 약속 아님 (예전에 잘못 저장된 건 치우기)
-          const chk = meetCheck(s, speaker, me);
+          const chk = meetCheck(s, speaker, me, ko);
           if (!chk) return;
           if (sents[i + 1] && RE_REFUSE.test(sents[i + 1])) return; // "내일 만나자고? 싫어."
           if (chk.wordOnly && RE_ASSURE.test(s)) { byes.push(nk(s)); return; } // 안심시키는 다짐 ("아무도 안 따라갈 거라고 약속할게")
@@ -1497,7 +1521,7 @@
     state.newVer = v && newerThan(v, VERSION) ? v : '';
     if (was !== state.newVer) { updateDot(); render(); }
     const rr = state.remote || {};
-    if (false && state.newVer && rr.toasted !== state.newVer && rr.dismissed !== state.newVer) { // 🔕 알림 토스트 끔 (설정에서 직접 확인할 때만 안내)
+    if (state.newVer && rr.toasted !== state.newVer && rr.dismissed !== state.newVer) { // 🔔 새 버전마다 한 번만 토스트
       state.remote = { ...rr, toasted: state.newVer }; sset(KEY_REMOTE, state.remote);
       toast(`⬆️ 치매 노트 새 버전 v${state.newVer}`, { label: '업데이트하기', fn: openUpdate }, 10000);
     }
@@ -2300,6 +2324,7 @@
       if (autoCheck(roomKey())) persist();
       render();
       if (state.drive && state.drive.auto !== false && Date.now() - (state.drive.last || 0) > 60000) driveSync(false); // ☁️ 다른 기기에서 바뀐 것 받아오기
+      if (!state.remote || Date.now() - (state.remote.at || 0) > 30 * 60000) checkRemote(true); // ⬆️ 열 때 30분 넘었으면 새 버전 확인
       // 열 때마다 대화를 훑어서 새 약속·미션은 바로 할 일에
       collect(false).then((n) => { if (n && !state.editingId) render(); });
     } else {
@@ -2404,9 +2429,15 @@
   async function init() {
     await load();
     applyTheme();
-    // 🔕 업데이트 알림은 껐어요: 새 버전은 템퍼몽키가 알아서 조용히 받고, 노트는 「바뀐 점」·점·토스트를 안 띄움
-    sset(KEY_SEENVER, VERSION);
+    // 🔔 업데이트 알림: 새 버전으로 바뀐 직후엔 「🎉 새 기능」, 깃허브에 더 새 버전이 있으면 반짝 + 토스트
+    const seenVer = await sget(KEY_SEENVER, null);
+    if (seenVer && seenVer !== VERSION) state.updated = seenVer; // 처음 설치는 점 안 띄움
+    else if (!seenVer) sset(KEY_SEENVER, VERSION);
     document.documentElement.append(host);
+    applyRemote();
+    setTimeout(() => checkRemote(true), 4000); // ⬆️ 켤 때(새로고침)마다 확인, 그 뒤 10분마다, 다른 앱 갔다 오면
+    setInterval(() => { if (!document.hidden) checkRemote(false); }, 5 * 60000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) checkRemote(false); });
     const s = liveStory(); if (s) saveStory(s);
     place(); render();
     let lastInLen = 0, lastInText = '', lastSendAt = 0;

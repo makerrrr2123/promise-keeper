@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         치매 노트 for 랙시들
 // @namespace    promise-keeper.crack
-// @version      1.1.17
+// @version      1.1.18
 // @description  캐릭터 채팅에서 유저와 캐릭터의 약속, 미션을 찾아 투두리스트로 정리해요. 이야기 속 날짜 기준. PC·아이폰·갤럭시 지원.
 // @updateURL    https://raw.githubusercontent.com/makerrrr2123/promise-keeper/main/promise-keeper.user.js
 // @downloadURL  https://raw.githubusercontent.com/makerrrr2123/promise-keeper/main/promise-keeper.user.js
@@ -21,7 +21,7 @@
 
 (() => {
   'use strict';
-  const VERSION = '1.1.17';
+  const VERSION = '1.1.18';
   const WHATS_NEW = '📝 할 일 직접 쓰기가 한 칸으로! (쓰는 법은 ? 눌러보기) · 🔽 바깥 누르면 노트가 아래로 접혀요 · 🛡️ 직접 쓴 할 일은 업데이트해도 안 사라져요 · 🎯 채팅방에서만 약속을 찾아요';
   if (window.__promiseKeeperLoaded) return;
   window.__promiseKeeperLoaded = true;
@@ -444,6 +444,37 @@
     return { who, wordOnly };
   }
 
+  /* ---------- 💌 데이트·예약 계획 지문 ---------- */
+  const RE_PLAN_CUE = /예약|데이트|초대|식사|디너|저녁\s?(?:먹|식사)|약속\s?(?:장소|시간)|날짜(?:와|·|,)?\s?시간|일정을\s?(?:보내|잡)|전송|메신저|문자를/;
+  const RE_PLAN_DAY = /[월화수목금토일]요일|내일|모레|글피|주말|\d{1,2}\s?월\s?\d{1,2}\s?일|(?<!\d)\d{1,2}[./]\d{1,2}(?!\d)/;
+  const RE_PLAN_WHEN = /(?:이번\s?주|다음\s?주|담주)?\s?[월화수목금토일]요일|내일|모레|글피|주말|\d{1,2}\s?월\s?\d{1,2}\s?일|오전|오후|아침|점심|저녁|밤|새벽|낮|(?:\d{1,2}|열한|열두|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s?시(?:\s?(?:\d{1,2}\s?분|반))?|\d{1,2}:\d{2}/g;
+  const RE_PREDICATE = /(?:다|요|까|자|지|네|어|아|야|래|게|죠|라|냐|니|군|걸)[.!?…~]*$/;
+  function datePlan(sents, para, lines, li, me, speaker, b) {
+    if (!me.length) return null;
+    const toMe = me.some((n) => para.includes(n)) || (speaker && !isMe(speaker, me) && /너|우리|당신/.test(para));
+    if (!toMe) return null;
+    const ctx = [para, ...lines.slice(Math.max(0, li - 3), li)].join(' ');
+    if (!RE_PLAN_CUE.test(ctx)) return null; // 예약·데이트·일정 보내기 같은 단서가 있어야
+    for (const x of sents) {
+      if (x.length > 90 || !RE_PLAN_DAY.test(x) || !RE_EXACT_TIME.test(x)) continue; // 요일·날짜 + 또렷한 시각
+      if (RE_PAST.test(x) || /지난|예전|그때|었던|았던/.test(x) || RE_NEG.test(x)) continue;
+      const verb = RE_PREDICATE.test(x.trim());
+      if (verb && !/예약|데이트/.test(x)) continue; // 문장이면 "예약했다·데이트" 일 때만, 아니면 "날짜, 장소." 같은 메모 조각
+      const when = parseWhen(x, b);
+      if (!when.date || !when.time) continue;
+      const others = [...roomChars].filter((c) => c.length >= 2 && !isMe(c, me) && para.includes(c));
+      const who = speaker && !isMe(speaker, me) ? speaker : others[0] || '';
+      if (others.some((c) => c !== who && x.includes(c))) continue; // 다른 캐릭터끼리의 일정
+      let place = verb ? extractPlace(x, '') : x.replace(RE_PLAN_WHEN, ' ').replace(/^[\s,，·]+|[\s.。!?…]+$/g, '').replace(/\s{2,}/g, ' ').replace(/(?:에서|으로|로|에)$/, '').trim();
+      if (place && (place.length < 2 || place.length > 40 || RE_PREDICATE.test(place))) place = '';
+      const it = { cat: 'meet', ...when, place, who, text: x, madeOn: b.date, dowOff: b.off || 0 };
+      const act = /데이트/.test(ctx) ? '데이트하기로 함' : /식사|다이닝|레스토랑|디너|저녁\s?먹/.test(ctx) ? '저녁 먹기로 함' : '만나기로 함';
+      it.summary = [place && `${place}에서`, who && josa(who, '과', '와'), act].filter(Boolean).join(' ');
+      return it;
+    }
+    return null;
+  }
+
   /* ---------- 한 줄 요약 ---------- */
   const hasBatchim = (w) => { const c = w.charCodeAt(w.length - 1); return c >= 0xac00 && c <= 0xd7a3 && (c - 0xac00) % 28 !== 0; };
   const josa = (w, a, b) => w + (/[가-힣]$/.test(w) ? (hasBatchim(w) ? a : b) : `${a}(${b})`);
@@ -661,6 +692,9 @@
           it.summary = autoSummary(it);
           push(it);
         });
+
+        // 💌 날짜·시각·장소만 적힌 데이트·예약 지문: "수요일 저녁 일곱 시, ○○ 레스토랑." (캐릭터가 나한테 보내는 일정)
+        if (!mIdx.length) { const pl = datePlan(sents, ko, lines, li, me, speaker, b); if (pl && !out.some((o) => o.cat === 'meet' && o.date === pl.date && o.time === pl.time)) push({ ...pl, noStory: !base }); }
       }
     }
     if (base) lastScanStory = base;
@@ -1033,6 +1067,8 @@
     .growbar { flex: none; display: block; width: 100%; border: none; background: none; padding: 6px 0 2px; cursor: grab; touch-action: none; color: #9a9aa3; font-size: 11.5px; }
     .growbar::before { content: ''; display: block; width: 40px; height: 4px; border-radius: 2px; background: #d6d6dc; margin: 0 auto 4px; }
     .panel.formmode .grip { display: none; }
+    .panel.ftight .head { display: none; } /* 작게 쓰는 동안엔 노트 제목줄도 접어서 글 칸이 보이게 (닫기는 「취소」) */
+    .panel.ftight .growbar { padding-top: 4px; }
     .inp:focus { outline: none; border-color: #ff8aa8; box-shadow: 0 0 0 3px rgba(255,92,138,.14); }
     .inp::-webkit-date-and-time-value { text-align: left; margin: 0; }
     .inp::-webkit-calendar-picker-indicator { opacity: .5; }
@@ -1267,7 +1303,8 @@
   function formMaxH() {
     if (!state.editingId || state.formTall || state.view !== 'list') return '';
     const vv = window.visualViewport;
-    return `max-height:${Math.round(Math.max(220, Math.min(420, (vv ? vv.height : innerHeight) * 0.5)))}px;`;
+    const h = vv ? vv.height : innerHeight, kbOpen = vv && innerHeight - h > 150; // 키보드가 올라오면 남은 화면이 좁으니 더 넓게
+    return `max-height:${Math.round(kbOpen ? Math.max(240, h * 0.72) : Math.max(220, Math.min(420, h * 0.5)))}px;`;
   }
 
   /* ---------- 공통 ---------- */
@@ -1761,6 +1798,7 @@
     const formOn = !!state.editingId && state.view === 'list';
     if (state.editingId !== lastEditing) { state.formTall = false; lastEditing = state.editingId; }
     panel.classList.toggle('formmode', formOn);
+    panel.classList.toggle('ftight', formOn && !state.formTall);
     panel.replaceChildren(...[
       el('div', { class: 'grip' }),
       formOn && growBar(),
@@ -2077,6 +2115,7 @@
       prev.hidden = !rows.length && !r.bad.length;
     };
     ta.addEventListener('input', show);
+    ta.addEventListener('focus', () => { for (const ms of [300, 700]) setTimeout(() => { place(); ta.scrollIntoView({ block: 'nearest' }); }, ms); }); // 폰 키보드가 다 올라온 뒤 다시 맞춤
     ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); save(); } }); // PC: Ctrl+Enter 로 바로 넣기
     show();
     const done = () => { state.editingId = null; state.draft = null; state.noteDraft = null; };

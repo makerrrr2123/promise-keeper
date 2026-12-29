@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         치매 노트 for 랙시들
 // @namespace    promise-keeper.crack
-// @version      1.1.21
+// @version      1.1.22
 // @description  캐릭터 채팅에서 유저와 캐릭터의 약속, 미션을 찾아 투두리스트로 정리해요. 이야기 속 날짜 기준. PC·아이폰·갤럭시 지원.
 // @updateURL    https://raw.githubusercontent.com/makerrrr2123/promise-keeper/main/promise-keeper.user.js
 // @downloadURL  https://raw.githubusercontent.com/makerrrr2123/promise-keeper/main/promise-keeper.user.js
@@ -21,7 +21,7 @@
 
 (() => {
   'use strict';
-  const VERSION = '1.1.21';
+  const VERSION = '1.1.22';
   const WHATS_NEW = '📝 할 일 직접 쓰기가 한 칸으로! · 🔽 바깥 누르면 노트가 아래로 접혀요 · 🛡️ 직접 쓴 할 일은 업데이트해도 안 사라져요 · 🎯 채팅방에서만 약속을 찾아요';
   if (window.__promiseKeeperLoaded) return;
   window.__promiseKeeperLoaded = true;
@@ -158,8 +158,8 @@
       const mo = +m[2], da = +m[3];
       if (mo < 1 || mo > 12 || da < 1 || da > 31) continue;
       const rest = text.slice(m.index + m[0].length);
-      if (!loose && !/[│|ㅣ]\s*$/.test(text.slice(Math.max(0, m.index - 4), m.index)) && !/^\s*[│|ㅣ]/.test(rest)) continue;
-      const lm = rest.match(/^\s*[│|ㅣ]\s*([^│|ㅣ\]\n]{2,40}?)\s*(?=[│|ㅣ\]\n]|$)/);
+      if (!loose && !/[│|ㅣ｜┃]\s*$/.test(text.slice(Math.max(0, m.index - 4), m.index)) && !/^\s*[│|ㅣ｜┃]/.test(rest)) continue;
+      const lm = rest.match(/^\s*[│|ㅣ｜┃]\s*([^│|ㅣ｜┃\]\n]{2,40}?)\s*(?=[│|ㅣ｜┃\]\n]|$)/);
       const date = `${m[1].padStart(4, '0')}-${pad(mo)}-${pad(da)}`;
       const off = m[4] ? (DAYS.indexOf(m[4]) - parseDate(date).getDay() + 7) % 7 : 0;
       last = { date, time: m[5] ? `${pad(+m[5])}:${m[6]}` : '', loc: lm ? lm[1].trim() : '', off };
@@ -185,18 +185,43 @@
     return w.lastChild();
   }
   const afterChat = (c, n) => !!(c && (c.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING) && !c.contains(n));
-  function liveStory() {
-    if (!document.body) return lastScanStory;
-    const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-    let n = lastBeforeChat(w), k = 0;
-    while (n && k++ < 5000) {
-      const v = n.nodeValue;
-      if (/[│|ㅣ]|\d{3,4}\s?[.\/\-년]\s?\d{1,2}/.test(v) && !n.parentElement?.closest('script,style,noscript,template,textarea')) {
-        const st = storyIn(v) || storyIn(statusBlock(n)); if (st) return st; // 상태창이 여러 조각(굵게·이모지)으로 나뉘어 있어도
+  // 화면에 있는 상태창들 중 "이야기 시각이 가장 늦은 것" = 지금 턴
+  //  (크랙은 메시지를 페이지 안에 거꾸로 넣거나 일부만 그려둘 수 있어서, 페이지 맨 끝 = 최신이 아닐 수 있음)
+  let chatReversed = false;
+  const storyKey = (st, text) => `${st.date} ${st.time || '00:00'} ${String((text.match(/(\d{1,5})\s?턴/) || [])[1] || '').padStart(5, '0')}`;
+  function latestStatus() {
+    if (!document.body) return null;
+    const look = (w, n) => {
+      let best = null, k = 0, lastKey = '', firstKey = '';
+      const seen = new Set();
+      while (n && k++ < 6000) {
+        const v = n.nodeValue;
+        if (/[│|ㅣ｜┃]|\d{3,4}\s?[.\/\-년]\s?\d{1,2}/.test(v) && !(typeof host !== 'undefined' && host.contains(n.parentElement)) && !n.parentElement?.closest('script,style,noscript,template,textarea')) {
+          let text = v.length > 8 && storyIn(v) ? v : '';
+          if (!text && /\d{3,4}\s?[.\/\-년]\s?\d{1,2}|[│|ㅣ｜┃]/.test(v)) { const bt = statusBlock(n); if (bt && !seen.has(bt) && storyIn(bt)) text = bt; } // 여러 조각으로 나뉜 상태창
+          if (text) {
+            seen.add(text);
+            const st = storyIn(text), key = storyKey(st, text);
+            if (!firstKey) firstKey = key; // 페이지에서 가장 뒤쪽 상태창
+            lastKey = key; // 페이지에서 가장 앞쪽 상태창
+            if (!best || key > best.key) best = { st, text: text.trim().slice(0, 200), key };
+          }
+        }
+        n = w.previousNode();
       }
-      n = w.previousNode();
-    }
-    return lastScanStory;
+      if (best && firstKey && lastKey && firstKey !== lastKey) chatReversed = lastKey > firstKey; // 앞쪽이 더 최신이면 메시지가 거꾸로 들어 있는 페이지
+      return best;
+    };
+    const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    const c = chatBox();
+    let best = null;
+    if (c) { w.currentNode = c; best = look(w, w.previousNode()); }
+    if (!best) { w.currentNode = w.root; best = look(w, w.lastChild()); } // 입력칸 위에 없으면 페이지 전체
+    return best;
+  }
+  function liveStory() {
+    const b = latestStatus();
+    return b ? b.st : lastScanStory;
   }
 
   /* =========================================================
@@ -575,14 +600,20 @@
       },
     });
     const nodes = [];
+    if (limit) latestStatus(); // 메시지가 거꾸로 들어 있는 페이지인지 먼저 확인
     if (limit) {
-      let n = lastBeforeChat(walker), chars = 0;
-      while (n) {
-        nodes.push(n); chars += n.nodeValue.length;
-        if (chars > limit && (chars > limit * 1.6 || storyIn(n.nodeValue))) break; // 상태창에서 끊어야 날짜가 맞음
-        n = walker.previousNode();
+      if (chatReversed) { // 최신 메시지가 페이지 앞쪽: 앞에서부터 읽고, 입력칸에서 멈춤
+        const c = chatBox(); let n, chars = 0;
+        while ((n = walker.nextNode())) { if (afterChat(c, n)) break; nodes.push(n); chars += n.nodeValue.length; if (chars > limit * 1.6) break; }
+      } else {
+        let n = lastBeforeChat(walker), chars = 0;
+        while (n) {
+          nodes.push(n); chars += n.nodeValue.length;
+          if (chars > limit && (chars > limit * 1.6 || storyIn(n.nodeValue))) break; // 상태창에서 끊어야 날짜가 맞음
+          n = walker.previousNode();
+        }
+        nodes.reverse();
       }
-      nodes.reverse();
     } else { const c = chatBox(); let n; while ((n = walker.nextNode())) { if (afterChat(c, n)) break; nodes.push(n); } }
     for (const n of nodes) {
       let b = n.parentElement;
@@ -720,7 +751,7 @@
     if (base) lastScanStory = base;
     state.rejected = rejected; state.byes = byes;
     state.candidates = out.reverse().slice(0, 60);
-    const s = base || liveStory();
+    const s = liveStory() || base;
     if (s) saveStory(s);
   }
 
@@ -1101,6 +1132,10 @@
     .panel.attop .growbar { order: 99; padding: 2px 0 6px; display: flex; flex-direction: column-reverse; align-items: center; }
     .panel.attop .growbar::before { margin: 4px auto 0; }
     .panel.attop .grip { order: 99; margin: 4px auto 8px; }
+    /* 태블릿·펼친 폴드: 화면 전체 폭 대신 오른쪽 위 작은 창 */
+    @media (min-width: 600px) {
+      .panel.sheet.attop { width: 520px; left: auto !important; right: 12px !important; top: calc(var(--pk-top, 0px) + 8px) !important; border-radius: 16px; }
+    }
     .panel.attop.shrunk { box-shadow: 0 6px 18px rgba(0,0,0,.22); }
     .panel.attop.ftight textarea.inp.note { height: 84px; min-height: 0; } /* 위에 붙어 쓸 땐 글 칸을 조금 낮게 (안에서 스크롤) */
     .panel.attop.ftight .form { padding-top: 6px; padding-bottom: 6px; }
@@ -1302,7 +1337,7 @@
       panel.classList.add('attop');
       const h = vv ? vv.height : innerHeight;
       // 쓰는 중: 기본은 작게(글 칸까지, 로그 보면서 쓰기) · 누르면 목록 크기만큼
-      const mh = writingNow() ? (state.formTall ? Math.min(h * 0.86, 390) : Math.min(h * 0.62, 236)) : h * 0.8;
+      const mh = writingNow() ? (state.formTall ? Math.min(h * 0.86, 390) : Math.min(h * 0.62, 236)) : Math.min(h * 0.8, 640); // 태블릿·펼친 폴드에서도 화면을 다 덮지 않게
       setPanelCss(`--pk-top:${Math.round(vv ? vv.offsetTop : 0)}px;max-height:${Math.round(mh)}px;`);
       placeToast();
       return;
@@ -1457,19 +1492,7 @@
     return n;
   }
   // 턴이 지났는지: 상태창 줄이 바뀌면 한 턴. 상태창 없는 방은 내가 메시지를 보내면 한 턴
-  function statusSig() {
-    const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-    let n = lastBeforeChat(w), k = 0;
-    while (n && k++ < 5000) {
-      const v = n.nodeValue;
-      if (/[│|ㅣ]|\d{3,4}\s?[.\/\-년]\s?\d{1,2}/.test(v) && !host.contains(n.parentElement) && !n.parentElement?.closest('script,style,noscript,template,textarea')) {
-        if (v.length > 8 && storyIn(v)) return v.trim().slice(0, 200);
-        const bt = statusBlock(n); if (storyIn(bt)) return bt.trim().slice(0, 200);
-      }
-      n = w.previousNode();
-    }
-    return '';
-  }
+  function statusSig() { const b = latestStatus(); return b ? b.text : ''; } // 지금 턴의 상태창 (가장 늦은 시각)
   async function tickTurn(bySend) {
     const room = roomKey();
     let ticked = false;

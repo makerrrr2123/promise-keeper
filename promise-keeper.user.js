@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         치매 노트 for 랙시들
 // @namespace    promise-keeper.crack
-// @version      1.1.19
+// @version      1.1.20
 // @description  캐릭터 채팅에서 유저와 캐릭터의 약속, 미션을 찾아 투두리스트로 정리해요. 이야기 속 날짜 기준. PC·아이폰·갤럭시 지원.
 // @updateURL    https://raw.githubusercontent.com/makerrrr2123/promise-keeper/main/promise-keeper.user.js
 // @downloadURL  https://raw.githubusercontent.com/makerrrr2123/promise-keeper/main/promise-keeper.user.js
@@ -21,8 +21,8 @@
 
 (() => {
   'use strict';
-  const VERSION = '1.1.19';
-  const WHATS_NEW = '📝 할 일 직접 쓰기가 한 칸으로! (쓰는 법은 ? 눌러보기) · 🔽 바깥 누르면 노트가 아래로 접혀요 · 🛡️ 직접 쓴 할 일은 업데이트해도 안 사라져요 · 🎯 채팅방에서만 약속을 찾아요';
+  const VERSION = '1.1.20';
+  const WHATS_NEW = '📝 할 일 직접 쓰기가 한 칸으로! · 🔽 바깥 누르면 노트가 아래로 접혀요 · 🛡️ 직접 쓴 할 일은 업데이트해도 안 사라져요 · 🎯 채팅방에서만 약속을 찾아요';
   if (window.__promiseKeeperLoaded) return;
   window.__promiseKeeperLoaded = true;
 
@@ -1074,6 +1074,8 @@
     .panel.sheet.attop { top: var(--pk-top, 0px) !important; bottom: auto !important; border-radius: 0 0 18px 18px; padding-bottom: 0; box-shadow: 0 8px 26px rgba(0,0,0,.28); }
     .panel.attop .growbar { order: 99; padding: 2px 0 6px; display: flex; flex-direction: column-reverse; align-items: center; }
     .panel.attop .growbar::before { margin: 4px auto 0; }
+    .panel.attop .grip { order: 99; margin: 4px auto 8px; }
+    .panel.attop.shrunk { box-shadow: 0 6px 18px rgba(0,0,0,.22); }
     .panel.attop.ftight textarea.inp.note { height: 84px; min-height: 0; } /* 위에 붙어 쓸 땐 글 칸을 조금 낮게 (안에서 스크롤) */
     .panel.attop.ftight .form { padding-top: 6px; padding-bottom: 6px; }
     .inp:focus { outline: none; border-color: #ff8aa8; box-shadow: 0 0 0 3px rgba(255,92,138,.14); }
@@ -1260,29 +1262,21 @@
   const inJoahbar = () => fab.hasAttribute('data-joahbar-in');
   let noteFocused = false;
   // 폰에서 할 일 쓰는 중이고 키보드가 올라와 있으면 위에 붙이기 (안드로이드처럼 화면이 같이 줄어드는 폰은 그대로 아래)
-  function writingOnTop() {
-    if (!isMobile() || !state.editingId || state.view !== 'list') return false;
-    const vv = window.visualViewport;
-    return noteFocused || !!(vv && innerHeight - vv.height > 150);
-  }
+  const writingNow = () => !!state.editingId && state.view === 'list';
   let lastPanelCss = null;
   const setPanelCss = (css) => { if (css !== lastPanelCss) { lastPanelCss = css; panel.style.cssText = css; } }; // 같은 위치면 다시 안 그림 (0.8초마다 도는 위치 맞추기 가볍게)
   function placePanel() {
     if (panel.hidden) return;
     const sheet = isMobile();
     panel.classList.toggle('sheet', sheet);
+    if (!sheet) panel.classList.remove('attop');
     if (sheet) {
       const vv = window.visualViewport;
-      const top = writingOnTop();
-      panel.classList.toggle('attop', top);
-      if (top) { // 폰에서 쓰는 중: 키보드랑 안 겹치게 보이는 화면 맨 위에 붙임 (노트 → 로그 → 키보드)
-        const h = vv ? vv.height : innerHeight;
-        setPanelCss(`--pk-top:${Math.round(vv ? vv.offsetTop : 0)}px;max-height:${Math.round(h * (state.formTall ? 0.86 : 0.62))}px;`);
-        placeToast();
-        return;
-      }
-      const kb = vv ? Math.max(0, innerHeight - (vv.height + vv.offsetTop)) : 0;
-      setPanelCss(`bottom:${kb}px;` + (kb && !state.mini ? `max-height:${Math.round(vv.height - 8)}px;` : '') + formMaxH());
+      // 폰: 늘 보이는 화면 맨 위에 붙임 → 키보드는 아래, 로그는 가운데 (키보드 높이 짐작 안 함)
+      panel.classList.add('attop');
+      const h = vv ? vv.height : innerHeight;
+      const k = writingNow() ? (state.formTall ? 0.86 : 0.62) : 0.8;
+      setPanelCss(`--pk-top:${Math.round(vv ? vv.offsetTop : 0)}px;max-height:${Math.round(h * k)}px;`);
       placeToast();
       return;
     }
@@ -1405,7 +1399,7 @@
     state.newVer = v && newerThan(v, VERSION) ? v : '';
     if (was !== state.newVer) { updateDot(); render(); }
     const rr = state.remote || {};
-    if (state.newVer && rr.toasted !== state.newVer && rr.dismissed !== state.newVer) { // 롤플 중에도 한 번 알림
+    if (false && state.newVer && rr.toasted !== state.newVer && rr.dismissed !== state.newVer) { // 🔕 알림 토스트 끔 (설정에서 직접 확인할 때만 안내)
       state.remote = { ...rr, toasted: state.newVer }; sset(KEY_REMOTE, state.remote);
       toast(`⬆️ 치매 노트 새 버전 v${state.newVer}`, { label: '업데이트하기', fn: openUpdate }, 10000);
     }
@@ -1957,7 +1951,7 @@
           fabPos && el('button', { class: 'btn sm sec', onclick: async () => { fabPos = null; await sset(KEY_POS, null); place(); render(); toast('📧 버튼을 원래 자리로 옮겼어요'); } }, '원래 자리로'))),
       card(
         el('div', { class: 'ch' }, el('b', {}, '⬆️ 업데이트'), state.newVer ? el('span', { class: 'stat bad' }, el('i'), `새 버전 v${state.newVer}`) : el('span', { class: 'stat' }, el('i'), '최신 버전')),
-        el('p', { class: 'cdesc' }, `지금 v${VERSION}${state.remote && state.remote.at ? ` · ${ago(state.remote.at)} 확인` : ''}. 템퍼몽키는 하루에 한 번쯤만 새 버전을 확인해서, 치매 노트가 직접 확인하고 알려줘요.`),
+        el('p', { class: 'cdesc' }, `지금 v${VERSION}${state.remote && state.remote.at ? ` · ${ago(state.remote.at)} 확인` : ''}. 업데이트 알림은 꺼져 있어요. 새 버전은 템퍼몽키가 하루에 한 번쯤 알아서 받아요 · 바로 받고 싶으면 아래 버튼.`),
         el('div', { class: 'duo' },
           el('button', { class: 'btn sec', onclick: async (e) => { const b = e.currentTarget; b.disabled = true; b.textContent = '확인하는 중…'; const v = await checkRemote(true); toast(v ? `새 버전 v${v} 이 나왔어요` : '최신 버전이에요'); render(); } }, '새 버전 확인'),
           el('button', { class: 'btn ' + (state.newVer ? 'pri' : 'sec'), onclick: openUpdate }, '업데이트하기'))),
@@ -2110,24 +2104,21 @@
     const d0 = state.noteDraft && state.noteDraft.key === key ? state.noteDraft : null; // 닫았다 열어도·다시 그려져도 쓰던 글 그대로
     let cat = d0 ? d0.cat : CATS[it.cat] ? it.cat : 'meet', picked = d0 ? d0.picked : !isNew || !!it.text; // 분류를 직접 골랐으면 글로 바꾸지 않음
     const base = { ...(state.storyByRoom[it.room || roomKey()] || liveStory() || { date: realToday(), time: '' }) };
-    const ta = el('textarea', { class: 'inp note', rows: '4', placeholder: '할 일: …\n날짜: …\n시간: …\n(쓰는 법은 위 ? 를 눌러요)', spellcheck: 'false', 'aria-label': '할 일 내용' });
+    const ta = el('textarea', { class: 'inp note', rows: '4', placeholder: '할 일: …\n날짜: …\n시간: …\n(아래 예시처럼 써요)', spellcheck: 'false', 'aria-label': '할 일 내용' });
     ta.value = d0 ? d0.text : noteText(it);
     const keepDraft = () => { state.noteDraft = { key, text: ta.value, cat, picked }; };
     const pick = el('div', { class: 'catpick', role: 'radiogroup', 'aria-label': '분류' });
     const drawPick = () => pick.replaceChildren(...Object.entries(CATS).map(([k, c]) => el('button', { type: 'button', class: k === cat ? 'on' : '', role: 'radio', 'aria-checked': String(k === cat), onpointerdown: (e) => e.preventDefault(), onclick: () => { cat = k; picked = true; keepDraft(); drawPick(); } }, el('i', { class: 'dot' }), `${c.icon} ${c.name}`)));
     drawPick();
     // 쓰는 법: ? 를 누르면 열리고, 글을 써도 안 사라짐
-    const help = el('div', { class: 'nhelp', hidden: !state.noteHelp },
+    const help = el('div', { class: 'nhelp' }, // 쓰는 법 예시는 늘 글 칸 아래에
       el('div', { class: 'nhex' }, NOTE_PH.split('\n\n')[0]),
       el('div', { class: 'nhtip' }, '줄마다 「이름: 내용」 · 필요한 줄만 · 대화 문장을 그대로 붙여 넣어도 돼요'),
       el('button', { type: 'button', class: 'btn sm', onclick: () => {
         const tpl = '할 일: \n날짜: \n시간: \n누구: \n장소: \n메모: ';
         if (!ta.value.trim()) ta.value = tpl; else if (!NOTE_LABEL.test(ta.value.split('\n')[0])) ta.value = tpl + '\n' + ta.value;
         ta.focus(); ta.setSelectionRange(5, 5); show();
-      } }, '빈 틀 넣기'));
-    const qb = el('button', { type: 'button', class: 'qbtn' + (state.noteHelp ? ' on' : ''), title: '쓰는 법', 'aria-label': '쓰는 법', 'aria-expanded': String(!!state.noteHelp), onpointerdown: (e) => e.preventDefault(), onclick: () => {
-      state.noteHelp = !state.noteHelp; help.hidden = !state.noteHelp; qb.classList.toggle('on', state.noteHelp); qb.setAttribute('aria-expanded', String(state.noteHelp));
-    } }, '?');
+      }, onpointerdown: (e) => e.preventDefault() }, '빈 틀 넣기'));
     const prev = el('div', { class: 'nprev', 'aria-live': 'polite' });
     let r = parseNote(ta.value, base);
     const show = () => {
@@ -2147,7 +2138,7 @@
       if (btn) { const bb = btn.getBoundingClientRect(); if (bb.bottom - r.top <= br.height - 8) { r.bottom2 = bb.bottom; } }
       if (r.top < br.top) body.scrollTop -= br.top - r.top + 8; else { const bot = Math.max(r.bottom, r.bottom2 || 0); if (bot > br.bottom) body.scrollTop += Math.min(r.top - br.top - 8, bot - br.bottom + 8); }
     };
-    ta.addEventListener('focus', () => { clearTimeout(blurTimer); noteFocused = true; place(); for (const ms of [150, 400, 800]) setTimeout(() => { place(); keepInView(); }, ms); }); // 키보드가 다 올라온 뒤 다시 맞춤
+    ta.addEventListener('focus', () => { clearTimeout(blurTimer); noteFocused = true; if (state.mini) setMini(false); place(); for (const ms of [150, 400, 800]) setTimeout(() => { place(); keepInView(); }, ms); }); // 키보드가 다 올라온 뒤 다시 맞춤
     ta.addEventListener('blur', () => { clearTimeout(blurTimer); blurTimer = setTimeout(() => { noteFocused = false; place(); }, 450); }); // 「넣기」를 누르는 사이 노트가 움직이지 않게 조금 있다가
     ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); save(); } }); // PC: Ctrl+Enter 로 바로 넣기
     show();
@@ -2163,17 +2154,17 @@
       toast(isNew ? '할 일에 넣었어요 📧' : '고쳤어요');
     };
     return el('div', { class: 'form' },
-      el('div', { class: 'fhead' }, isNew ? '＋ 할 일 넣기' : '✏️ 할 일 고치기', qb),
+      el('div', { class: 'fhead' }, isNew ? '＋ 할 일 넣기' : '✏️ 할 일 고치기'),
       pick,
       ta,
-      help,
-      prev,
-      it.text && el('div', { class: 'quote' }, el('span', {}, '원문'), it.text),
-      el('div', { class: 'btns' },
+      el('div', { class: 'btns' }, // 버튼은 글 칸 바로 아래 (예시는 그 밑, 스크롤하면 보여요)
         !isNew && el('button', { class: 'btn del', onclick: () => { done(); removeItem(it); } }, '빼기'),
         el('span', { class: 'sp' }),
         el('button', { class: 'btn sec', onclick: () => { done(); render(); } }, '취소'),
         el('button', { class: 'btn pri', onclick: save }, isNew ? '넣기' : '저장')),
+      prev,
+      it.text && el('div', { class: 'quote' }, el('span', {}, '원문'), it.text),
+      help,
     );
   }
 
@@ -2191,7 +2182,6 @@
       if (autoCheck(roomKey())) persist();
       render();
       if (state.drive && state.drive.auto !== false && Date.now() - (state.drive.last || 0) > 60000) driveSync(false); // ☁️ 다른 기기에서 바뀐 것 받아오기
-      if (!state.remote || Date.now() - (state.remote.at || 0) > 30 * 60000) checkRemote(true); // ⬆️ 열 때 30분 넘었으면 새 버전 확인
       // 열 때마다 대화를 훑어서 새 약속·미션은 바로 할 일에
       collect(false).then((n) => { if (n && !state.editingId) render(); });
     } else {
@@ -2296,14 +2286,9 @@
   async function init() {
     await load();
     applyTheme();
-    const seenVer = await sget(KEY_SEENVER, null);
-    if (seenVer && seenVer !== VERSION) state.updated = seenVer; // 처음 설치는 점 안 띄움
-    else if (!seenVer) sset(KEY_SEENVER, VERSION);
+    // 🔕 업데이트 알림은 껐어요: 새 버전은 템퍼몽키가 알아서 조용히 받고, 노트는 「바뀐 점」·점·토스트를 안 띄움
+    sset(KEY_SEENVER, VERSION);
     document.documentElement.append(host);
-    applyRemote();
-    setTimeout(() => checkRemote(true), 4000); // ⬆️ 켤 때(새로고침)마다 바로 확인, 그 뒤 10분마다, 다른 앱 갔다 오면
-    setInterval(() => { if (!document.hidden) checkRemote(false); }, 5 * 60000);
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) checkRemote(false); });
     const s = liveStory(); if (s) saveStory(s);
     place(); render();
     let lastInLen = 0, lastInText = '', lastSendAt = 0;

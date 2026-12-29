@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         치매 노트 for 랙시들
 // @namespace    promise-keeper.crack
-// @version      1.1.40
+// @version      1.1.41
 // @description  캐릭터 채팅에서 유저와 캐릭터의 약속, 미션을 찾아 투두리스트로 정리해요. 이야기 속 날짜 기준. PC·아이폰·갤럭시 지원.
 // @updateURL    https://raw.githubusercontent.com/makerrrr2123/promise-keeper/main/promise-keeper.user.js
 // @downloadURL  https://raw.githubusercontent.com/makerrrr2123/promise-keeper/main/promise-keeper.user.js
@@ -22,8 +22,8 @@
 
 (() => {
   'use strict';
-  const VERSION = '1.1.40';
-  const WHATS_NEW = '구글 드라이브 연결 방식이 조아메모리와 같은 방법으로 변경되었어요';
+  const VERSION = '1.1.41';
+  const WHATS_NEW = '혼자 하는 다짐·속마음 문장은 약속에서 빼요 · 원문 위에 그 턴의 날짜가 붙어요 · 맨 위 날짜 줄이 옛 상태창에 멈추던 문제는 턴 번호로 최신 턴을 찾게 고쳤어요 · 그 줄 대신 약속 날·1시간 전·지나간 약속을 📧 버튼 옆 말풍선으로 알려줘요';
   if (window.__promiseKeeperLoaded) return;
   window.__promiseKeeperLoaded = true;
 
@@ -128,6 +128,13 @@
     const d = parseDate(s);
     return `${d.getFullYear()}.${pad(d.getMonth() + 1)}.${pad(d.getDate())}.${dow(d, off)}요일`;
   }
+  function fmtDateYmd(s, off = 0) { // 2025.09.21(화)
+    const d = parseDate(s);
+    return `${d.getFullYear()}.${pad(d.getMonth() + 1)}.${pad(d.getDate())}(${dow(d, off)})`;
+  }
+  // 원문이 나온 턴의 이야기 날짜 (예전에 저장된 건 상태창 날짜만)
+  const srcWhen = (it) => (it.src ? [fmtDateYmd(it.src.date, it.src.off) + (it.src.time ? ' ' + it.src.time : ''), it.src.loc].filter(Boolean).join(' · ')
+    : it.madeOn && !it.noStory && !it.manual ? fmtDateYmd(it.madeOn, it.dowOff || 0) : '');
   function fmtDateShort(s, off = 0) { // 09.21(화)
     const d = parseDate(s);
     return `${pad(d.getMonth() + 1)}.${pad(d.getDate())}(${dow(d, off)})`;
@@ -192,7 +199,8 @@
   // 화면에 있는 상태창들 중 "이야기 시각이 가장 늦은 것" = 지금 턴
   //  (크랙은 메시지를 페이지 안에 거꾸로 넣거나 일부만 그려둘 수 있어서, 페이지 맨 끝 = 최신이 아닐 수 있음)
   let chatReversed = false;
-  const storyKey = (st, text) => `${st.date} ${st.time || '00:00'} ${String((text.match(/(\d{1,5})\s?턴/) || [])[1] || '').padStart(5, '0')}`;
+  // 지금 턴 고르기: 「175턴」 같은 턴 번호가 있으면 턴 번호가 큰 쪽 (날짜가 더 늦은 옛 상태창·플래시포워드에 안 끌려가게), 없으면 이야기 시각
+  const storyKey = (st, text) => { const t = (text.match(/(\d{1,5})\s?턴/) || [])[1]; return `${t ? 'T' + t.padStart(5, '0') : 'D'} ${st.date} ${st.time || '00:00'}`; };
   function latestStatus() {
     if (!document.body) return null;
     const look = (w, n) => {
@@ -503,13 +511,17 @@
     if (speaker && !speakerIsMe && !mentionsMe && calledChar(s, line, me)) return null; // 캐릭터가 다른 캐릭터한테 한 약속
     // "알바하기로 했어" 같은 혼자 일정은 제외 (우리/같이/너 등이 있거나 '약속'이어야 함)
     const pledge = s.match(/([가-힣]+)기로\s?(?:약속|했|한\s?거|하자|된)/);
-    const meetVerb = !!pledge && /^(?:만나|보|가|오|놀|먹)$/.test(pledge[1]);
+    // "생각하지 않기로 했다" / "다시는 안 가기로 했어" / "연락하지 말기로 했다" → 안 하겠다는 결심, 만남 아님
+    if (soft && /(?:않|말)기로|(?<![가-힣])안\s?[가-힣]{1,4}기로/.test(s)) return null;
+    // "믿어 보기로" / "해 보기로" 의 '보다'는 만나는 게 아니라 '시도해 보다'
+    const meetVerb = !!pledge && /^(?:만나|보|가|오|놀|먹)$/.test(pledge[1]) && !/[가-힣](?:어|아|여|해)\s?보기로/.test(s);
     // "정문에서 보기로 했잖아" / "영화 보러 가기로 했지?" → 나랑 정해 둔 걸 다시 꺼내는 말
     const sharedPlan = meetVerb && /(잖아|잖니|잖아요|지\s?[?？]|죠|거\s?(?:잊지|기억))/.test(s);
     if (soft && !RE_JOINT.test(s) && !mentionsMe && !/약속/.test(s) && !sharedPlan) return null;
     // "내 입에 입마개 채우기로 약속했으니" / "술 끊기로 약속했어" 처럼 혼자 뭘 하겠다는 다짐 → 약속 아님
     const togetherCue = RE_MEET_DIRECT.some((r) => r.test(s)) || /(수업|강의|세미나|스터디|특강|데이트|보러|구경|경기|파티|축제)/.test(s);
-    if (soft && pledge && !meetVerb && !RE_JOINT.test(s) && !mentionsMe && !togetherCue) return null;
+    // 지문(말하는 사람 없음)에서 내 이름이 나와도 "그는 ~하기로 했다" 는 캐릭터 속마음 → 같이 하는 단서가 있어야
+    if (soft && pledge && !meetVerb && !RE_JOINT.test(s) && (!mentionsMe || !speaker) && !togetherCue) return null;
     const wordOnly = soft && !RE_MEET_SOFT.slice(1).some((r) => r.test(s)); // '약속'이란 말 하나로만 걸림
     let who = speakerIsMe ? '' : speaker;
     const pm = s.match(RE_PARTNER) || s.match(RE_PARTNER_OBJ);
@@ -518,6 +530,10 @@
       who = pm[1];
     }
     if (!who && (speakerIsMe || !speaker)) who = calledChar(s, line, me); // 내가 "도윤아, 내일 보자" → 도윤
+    if (!who && !speaker && mentionsMe) { // 지문 "하린과 도윤은 토요일에 만나기로 했다" → 도윤
+      const others = [...roomChars].filter((c) => c.length >= 2 && !isMe(c, me) && s.includes(c));
+      if (others.length === 1) who = others[0];
+    }
     return { who, wordOnly };
   }
 
@@ -691,7 +707,9 @@
       if (!it) return;
       const k = keyOf(it);
       if (seen.has(k)) return;
-      seen.add(k); it._at = curAt; it._li = curLi; out.push(it);
+      seen.add(k); it._at = curAt; it._li = curLi;
+      if (base && !it.src) it.src = { date: base.date, time: base.time || '', off: base.off || 0, loc: base.loc || '' }; // 원문이 나온 턴의 상태창 날짜
+      out.push(it);
     };
     const rejected = [], byes = [];
     // 📌 상태창 🚩 목표의 행사 이름 (예: "봄 축제 준비" → 축제). 대사에 날짜와 같이 나오면 일정으로 한 번만
@@ -993,6 +1011,7 @@
       room: roomKey(), roomTitle: roomTitle(), createdAt: Date.now(), updatedAt: Date.now(), manual: true, ...v };
     if (!it.summary) it.summary = autoSummary(it);
     if (!it.srcKey) it.srcKey = keyOf(it);
+    if (it.date && it.date === todayOf(it.room)) { state.alerted[it.id] = it.date; sset(KEY_ALERT, state.alerted); } // 오늘 거라고 방금 넣은 건 바로 알리지 않음
     state.items.push(it);
     await persist();
     return it;
@@ -1183,6 +1202,7 @@
     .catpick button.on { border-color: #ff5c8a; background: #fff0f4; color: #d63364; font-weight: 800; }
     .quote { font-size: 12.5px; color: #666; background: #fff; border: 1px dashed #e3e3e9; border-radius: 12px; padding: 10px 12px; line-height: 1.55; }
     .quote span { display: block; font-size: 11px; font-weight: 800; color: #9a9aa3; margin-bottom: 2px; }
+    .quote span em { font-style: normal; font-weight: 600; }
     .btns { display: flex; gap: 8px; }
     .btn { height: 44px; border: none; border-radius: 12px; font-size: 15px; font-weight: 700; cursor: pointer; padding: 0 16px; white-space: nowrap; }
     .btn.pri { flex: 1; background: #ff5c8a; color: #fff; }
@@ -1467,6 +1487,40 @@
   darkMQ.addEventListener?.('change', applyTheme);
   // 빨간 점: 이 방에서 새로 찾은 기억이 있거나, 스크립트가 새 버전으로 바뀐 직후
   let notiN = 0;
+  // 📅 할 일 알림 (할 일마다 한 번씩, 📧 점 + 알림창)
+  //  · 놓친 약속: 턴이 하루 넘게 건너뛰어 '오늘'인 순간 없이 지나간 것
+  //  · 오늘: 이야기 속 오늘이 그날이 됨 (그날 정한 건 방금 한 얘기라 빼고)
+  //  · 곧: 그날 약속 시각 1시간 전부터 (그날 정한 것도)
+  const mins = (t) => { const [h, m] = String(t).split(':').map(Number); return h * 60 + (m || 0); };
+  async function todayAlert(room, prevDay) {
+    const story = state.storyByRoom[room];
+    const cur = todayOf(room), now = story && story.time ? mins(story.time) : -1;
+    const mine = state.items.filter((i) => i.room === room && i.date);
+    const madeOn = (i) => (i.src ? i.src.date : i.madeOn);
+    const missed = prevDay && prevDay < cur ? mine.filter((i) => (!i.done || i.autoDone) && i.date > prevDay && i.date < cur && !state.alerted[i.id]).sort(byWhen) : [];
+    const day = mine.filter((i) => !i.done && i.date === cur && state.alerted[i.id] !== cur && (i.manual || madeOn(i) !== cur)).sort(byWhen);
+    const soon = now < 0 ? [] : mine.filter((i) => !i.done && i.date === cur && i.time && !state.alerted[i.id + '@t'] && now <= mins(i.time) && now >= mins(i.time) - 60).sort(byWhen);
+    if (!missed.length && !day.length && !soon.length) return;
+    for (const i of missed) state.alerted[i.id] = i.date;
+    for (const i of day) state.alerted[i.id] = cur;
+    for (const i of soon) state.alerted[i.id + '@t'] = cur;
+    for (const i of day) if (soon.includes(i)) soon.splice(soon.indexOf(i), 1); // 오늘 알림이랑 같이 뜨면 한 번만
+    const ids = new Set(state.items.map((i) => i.id));
+    for (const k of Object.keys(state.alerted)) if (!ids.has(k.replace(/@t$/, ''))) delete state.alerted[k]; // 없어진 할 일 기록은 정리
+    await sset(KEY_ALERT, state.alerted);
+    const one = (i, withDate) => [withDate && fmtDateShort(i.date, i.dowOff || 0), i.time && fmtTime(i.time), shortTitle(i)].filter(Boolean).join(' ');
+    const more = (l) => (l.length > 1 ? ` 외 ${l.length - 1}개` : '');
+    const msgs = [];
+    if (missed.length) msgs.push(`📅 지나간 약속 ${missed.length}개 있어요 · ${one(missed[0], true)}${more(missed)}`);
+    if (day.length) {
+      const cats = new Set(day.map((i) => i.cat));
+      const head = cats.size > 1 ? '오늘 할 일 있어요' : cats.has('mission') ? '오늘까지 미션 있어요' : cats.has('event') ? '오늘 일정 있어요' : '오늘 약속 있어요';
+      msgs.push(`📅 ${head} · ${one(day[0])}${more(day)}`);
+    }
+    if (soon.length) msgs.push(`⏰ 곧 약속 시간이에요 · ${one(soon[0])}${more(soon)}`);
+    msgs.forEach((m, k) => setTimeout(() => toast(m, null, 6000), k * 6500)); // 여러 개면 차례로
+    if (!state.open) { state.unread[room] = (state.unread[room] || 0) + missed.length + day.length + soon.length; await sset(KEY_UNREAD, state.unread); }
+  }
   function updateDot() {
     const newOn = !!(state.newVer && !(state.remote && state.remote.dismissed === state.newVer));
     const on = !!(state.unread[roomKey()] || state.updated || newOn);
@@ -1956,8 +2010,8 @@
         el('button', { class: 'x', 'aria-label': '닫기', onclick: (e) => { e.stopPropagation(); toggle(false); } }, '×'),
       ),
       state.view === 'list' && el('div', { class: 'info' },
-        el('span', { class: 'st', title: st ? `이야기 속 오늘: ${fmtDateFull(st.date, st.off)} ${st.time || ''} ${st.loc || ''}` : '' },
-          st ? `📖 ${fmtDateShort(st.date, st.off)}${st.time ? ' ' + st.time : ''}${st.loc ? ' · ' + st.loc : ''}` : '📖 상태창 날짜 없음 · 실제 날짜 기준'),
+        el('span', { class: 'st', title: st ? `이야기 속 오늘: ${fmtDateFull(st.date, st.off)} ${st.time || ''} ${st.loc || ''}` : '상태창 날짜가 없어서 실제 날짜 기준' },
+          '📧 약속 날이 되면 창에서 알림이 켜져요'),
         el('button', { class: 'me', title: '내 캐릭터 이름 (눌러서 고치기)', onclick: async () => {
         const v = prompt('내 캐릭터 이름 (여러 개면 쉼표로)\n예) 홍길동, 길동\n비워두면 대화에서 자동으로 찾아요', meRaw());
         if (v == null) return;
@@ -2311,7 +2365,7 @@
       pick,
       ta,
       prev,
-      it.text && el('div', { class: 'quote' }, el('span', {}, '원문'), it.text),
+      it.text && el('div', { class: 'quote' }, el('span', {}, '원문', srcWhen(it) && el('em', {}, ' · 📖 ' + srcWhen(it))), it.text),
       help,
     );
   }
@@ -2486,6 +2540,7 @@
       pending = false;
       const room = roomKey();
       const sig = statusSig(), old = state.turnSig[room] || '';
+      const prevDay = (state.storyByRoom[room] || {}).date || ''; // 이번에 읽기 전 이야기 날짜 (놓친 약속 찾기용)
       const first = scannedRoom !== room; // 이 방에 들어와서 처음 훑기 = 기준만 잡음
       scannedRoom = room;
       if (first) { liveUntil = 0; lastSendAt = 0; seenSigs = new Set(); latestAt = ''; noteSig(old); }
@@ -2494,6 +2549,7 @@
       const live = !first && (Date.now() < liveUntil || Date.now() - lastSendAt < 3 * 60000);
       const n = await collect(false, true, live);
       await tickTurn(false);
+      await todayAlert(room, prevDay);
       if (n || storyMoved) { storyMoved = false; if (!state.editingId) render(); else updateDot(); } else updateDot(); // 턴마다 📖 날짜 갱신
     };
     const idle = (fn) => (window.requestIdleCallback ? requestIdleCallback(() => fn(), { timeout: 3000 }) : setTimeout(fn, 50));

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         치매 노트 for 랙시들
 // @namespace    promise-keeper.crack
-// @version      1.1.38
+// @version      1.1.39
 // @description  캐릭터 채팅에서 유저와 캐릭터의 약속, 미션을 찾아 투두리스트로 정리해요. 이야기 속 날짜 기준. PC·아이폰·갤럭시 지원.
 // @updateURL    https://raw.githubusercontent.com/makerrrr2123/promise-keeper/main/promise-keeper.user.js
 // @downloadURL  https://raw.githubusercontent.com/makerrrr2123/promise-keeper/main/promise-keeper.user.js
@@ -22,8 +22,8 @@
 
 (() => {
   'use strict';
-  const VERSION = '1.1.38';
-  const WHATS_NEW = '분석중~💃';
+  const VERSION = '1.1.39';
+  const WHATS_NEW = '문장.. 학습..중..🐌';
   if (window.__promiseKeeperLoaded) return;
   window.__promiseKeeperLoaded = true;
 
@@ -502,7 +502,14 @@
     const speakerIsMe = isMe(speaker, me);
     if (speaker && !speakerIsMe && !mentionsMe && calledChar(s, line, me)) return null; // 캐릭터가 다른 캐릭터한테 한 약속
     // "알바하기로 했어" 같은 혼자 일정은 제외 (우리/같이/너 등이 있거나 '약속'이어야 함)
-    if (soft && !RE_JOINT.test(s) && !mentionsMe && !/약속/.test(s)) return null;
+    const pledge = s.match(/([가-힣]+)기로\s?(?:약속|했|한\s?거|하자|된)/);
+    const meetVerb = !!pledge && /^(?:만나|보|가|오|놀|먹)$/.test(pledge[1]);
+    // "정문에서 보기로 했잖아" / "영화 보러 가기로 했지?" → 나랑 정해 둔 걸 다시 꺼내는 말
+    const sharedPlan = meetVerb && /(잖아|잖니|잖아요|지\s?[?？]|죠|거\s?(?:잊지|기억))/.test(s);
+    if (soft && !RE_JOINT.test(s) && !mentionsMe && !/약속/.test(s) && !sharedPlan) return null;
+    // "내 입에 입마개 채우기로 약속했으니" / "술 끊기로 약속했어" 처럼 혼자 뭘 하겠다는 다짐 → 약속 아님
+    const togetherCue = RE_MEET_DIRECT.some((r) => r.test(s)) || /(수업|강의|세미나|스터디|특강|데이트|보러|구경|경기|파티|축제)/.test(s);
+    if (soft && pledge && !meetVerb && !RE_JOINT.test(s) && !mentionsMe && !togetherCue) return null;
     const wordOnly = soft && !RE_MEET_SOFT.slice(1).some((r) => r.test(s)); // '약속'이란 말 하나로만 걸림
     let who = speakerIsMe ? '' : speaker;
     const pm = s.match(RE_PARTNER) || s.match(RE_PARTNER_OBJ);
@@ -552,7 +559,7 @@
   const DATE_WORD = /^(오늘|이따|내일|모레|글피|주말|다음|담주|이번|우리|그럼|그리고|꼭|진짜|다시|[월화수목금토일]요일.*|.*\d.*|.*(?:뒤|후)에?|.*시에?)$/;
 
   function meetAction(t) {
-    if (/만나|만날|보자|봐요|봬요|뵐게|봅시다|(?:^|[^가-힣])봐(?![가-힣])/.test(t)) return '만나기로 함';
+    if (/만나|만날|보자|봐요|봬요|뵐게|봅시다|(?:^|[^가-힣])봐(?![가-힣])|(?:^|[^가-힣])보기로/.test(t)) return '만나기로 함';
     if (/데리러|마중/.test(t)) return '데리러 오기로 함';
     if (/기다릴/.test(t)) return '기다리기로 함';
     if (/(?<!업)데이트/.test(t)) return '데이트하기로 함';

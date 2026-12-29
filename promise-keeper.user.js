@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         치매 노트 for 랙시들
 // @namespace    promise-keeper.crack
-// @version      1.1.18
+// @version      1.1.19
 // @description  캐릭터 채팅에서 유저와 캐릭터의 약속, 미션을 찾아 투두리스트로 정리해요. 이야기 속 날짜 기준. PC·아이폰·갤럭시 지원.
 // @updateURL    https://raw.githubusercontent.com/makerrrr2123/promise-keeper/main/promise-keeper.user.js
 // @downloadURL  https://raw.githubusercontent.com/makerrrr2123/promise-keeper/main/promise-keeper.user.js
@@ -21,7 +21,7 @@
 
 (() => {
   'use strict';
-  const VERSION = '1.1.18';
+  const VERSION = '1.1.19';
   const WHATS_NEW = '📝 할 일 직접 쓰기가 한 칸으로! (쓰는 법은 ? 눌러보기) · 🔽 바깥 누르면 노트가 아래로 접혀요 · 🛡️ 직접 쓴 할 일은 업데이트해도 안 사라져요 · 🎯 채팅방에서만 약속을 찾아요';
   if (window.__promiseKeeperLoaded) return;
   window.__promiseKeeperLoaded = true;
@@ -1069,6 +1069,13 @@
     .panel.formmode .grip { display: none; }
     .panel.ftight .head { display: none; } /* 작게 쓰는 동안엔 노트 제목줄도 접어서 글 칸이 보이게 (닫기는 「취소」) */
     .panel.ftight .growbar { padding-top: 4px; }
+    .panel:not(.attop) .gb-t, .panel.attop .gb-b { display: none; }
+    /* 폰에서 쓰는 동안: 화면 맨 위에 붙고 손잡이는 아래에 */
+    .panel.sheet.attop { top: var(--pk-top, 0px) !important; bottom: auto !important; border-radius: 0 0 18px 18px; padding-bottom: 0; box-shadow: 0 8px 26px rgba(0,0,0,.28); }
+    .panel.attop .growbar { order: 99; padding: 2px 0 6px; display: flex; flex-direction: column-reverse; align-items: center; }
+    .panel.attop .growbar::before { margin: 4px auto 0; }
+    .panel.attop.ftight textarea.inp.note { height: 84px; min-height: 0; } /* 위에 붙어 쓸 땐 글 칸을 조금 낮게 (안에서 스크롤) */
+    .panel.attop.ftight .form { padding-top: 6px; padding-bottom: 6px; }
     .inp:focus { outline: none; border-color: #ff8aa8; box-shadow: 0 0 0 3px rgba(255,92,138,.14); }
     .inp::-webkit-date-and-time-value { text-align: left; margin: 0; }
     .inp::-webkit-calendar-picker-indicator { opacity: .5; }
@@ -1251,6 +1258,13 @@
     placePanel();
   }
   const inJoahbar = () => fab.hasAttribute('data-joahbar-in');
+  let noteFocused = false;
+  // 폰에서 할 일 쓰는 중이고 키보드가 올라와 있으면 위에 붙이기 (안드로이드처럼 화면이 같이 줄어드는 폰은 그대로 아래)
+  function writingOnTop() {
+    if (!isMobile() || !state.editingId || state.view !== 'list') return false;
+    const vv = window.visualViewport;
+    return noteFocused || !!(vv && innerHeight - vv.height > 150);
+  }
   let lastPanelCss = null;
   const setPanelCss = (css) => { if (css !== lastPanelCss) { lastPanelCss = css; panel.style.cssText = css; } }; // 같은 위치면 다시 안 그림 (0.8초마다 도는 위치 맞추기 가볍게)
   function placePanel() {
@@ -1259,6 +1273,14 @@
     panel.classList.toggle('sheet', sheet);
     if (sheet) {
       const vv = window.visualViewport;
+      const top = writingOnTop();
+      panel.classList.toggle('attop', top);
+      if (top) { // 폰에서 쓰는 중: 키보드랑 안 겹치게 보이는 화면 맨 위에 붙임 (노트 → 로그 → 키보드)
+        const h = vv ? vv.height : innerHeight;
+        setPanelCss(`--pk-top:${Math.round(vv ? vv.offsetTop : 0)}px;max-height:${Math.round(h * (state.formTall ? 0.86 : 0.62))}px;`);
+        placeToast();
+        return;
+      }
       const kb = vv ? Math.max(0, innerHeight - (vv.height + vv.offsetTop)) : 0;
       setPanelCss(`bottom:${kb}px;` + (kb && !state.mini ? `max-height:${Math.round(vv.height - 8)}px;` : '') + formMaxH());
       placeToast();
@@ -1776,13 +1798,15 @@
   // 할 일 쓰는 동안 맨 위 손잡이: 누르거나 위로 끌면 크게, 아래로 끌면 다시 작게
   let lastEditing = null;
   function growBar() {
-    const b = el('button', { class: 'growbar', type: 'button', 'aria-label': state.formTall ? '작게 보기' : '크게 보기' }, state.formTall ? '﹀ 내려서 작게 (로그 보면서 쓰기)' : '︿ 눌러서·올려서 크게');
+    const b = el('button', { class: 'growbar', type: 'button', 'aria-label': state.formTall ? '작게 보기' : '크게 보기' },
+      el('span', { class: 'gb-b' }, state.formTall ? '﹀ 내려서 작게 (로그 보면서 쓰기)' : '︿ 눌러서·올려서 크게'),
+      el('span', { class: 'gb-t' }, state.formTall ? '︿ 올려서 작게 (로그 보면서 쓰기)' : '﹀ 눌러서·내려서 크게'));
     let y0 = null, moved = false;
-    b.addEventListener('pointerdown', (e) => { y0 = e.clientY; moved = false; try { b.setPointerCapture(e.pointerId); } catch {} });
+    b.addEventListener('pointerdown', (e) => { e.preventDefault(); y0 = e.clientY; moved = false; try { b.setPointerCapture(e.pointerId); } catch {} }); // 눌러도 키보드가 안 내려가게
     b.addEventListener('pointermove', (e) => {
       if (y0 == null) return;
       const dy = e.clientY - y0;
-      if (Math.abs(dy) > 24) { moved = true; const tall = dy < 0; y0 = null; if (tall !== !!state.formTall) { state.formTall = tall; render(); } }
+      if (Math.abs(dy) > 24) { moved = true; const tall = panel.classList.contains('attop') ? dy > 0 : dy < 0; /* 위에 붙었을 땐 아래로 끌면 커짐 */ y0 = null; if (tall !== !!state.formTall) { state.formTall = tall; render(); } }
     });
     b.addEventListener('pointerup', () => { y0 = null; });
     b.addEventListener('click', (e) => { e.stopPropagation(); if (moved) return; state.formTall = !state.formTall; render(); });
@@ -2080,6 +2104,7 @@
     it.memo && `메모: ${it.memo}`,
   ].filter(Boolean).join('\n');
 
+  let blurTimer = 0;
   function editForm(it, isNew) {
     const key = isNew ? 'new' : it.id;
     const d0 = state.noteDraft && state.noteDraft.key === key ? state.noteDraft : null; // 닫았다 열어도·다시 그려져도 쓰던 글 그대로
@@ -2089,7 +2114,7 @@
     ta.value = d0 ? d0.text : noteText(it);
     const keepDraft = () => { state.noteDraft = { key, text: ta.value, cat, picked }; };
     const pick = el('div', { class: 'catpick', role: 'radiogroup', 'aria-label': '분류' });
-    const drawPick = () => pick.replaceChildren(...Object.entries(CATS).map(([k, c]) => el('button', { type: 'button', class: k === cat ? 'on' : '', role: 'radio', 'aria-checked': String(k === cat), onclick: () => { cat = k; picked = true; keepDraft(); drawPick(); } }, el('i', { class: 'dot' }), `${c.icon} ${c.name}`)));
+    const drawPick = () => pick.replaceChildren(...Object.entries(CATS).map(([k, c]) => el('button', { type: 'button', class: k === cat ? 'on' : '', role: 'radio', 'aria-checked': String(k === cat), onpointerdown: (e) => e.preventDefault(), onclick: () => { cat = k; picked = true; keepDraft(); drawPick(); } }, el('i', { class: 'dot' }), `${c.icon} ${c.name}`)));
     drawPick();
     // 쓰는 법: ? 를 누르면 열리고, 글을 써도 안 사라짐
     const help = el('div', { class: 'nhelp', hidden: !state.noteHelp },
@@ -2100,7 +2125,7 @@
         if (!ta.value.trim()) ta.value = tpl; else if (!NOTE_LABEL.test(ta.value.split('\n')[0])) ta.value = tpl + '\n' + ta.value;
         ta.focus(); ta.setSelectionRange(5, 5); show();
       } }, '빈 틀 넣기'));
-    const qb = el('button', { type: 'button', class: 'qbtn' + (state.noteHelp ? ' on' : ''), title: '쓰는 법', 'aria-label': '쓰는 법', 'aria-expanded': String(!!state.noteHelp), onclick: () => {
+    const qb = el('button', { type: 'button', class: 'qbtn' + (state.noteHelp ? ' on' : ''), title: '쓰는 법', 'aria-label': '쓰는 법', 'aria-expanded': String(!!state.noteHelp), onpointerdown: (e) => e.preventDefault(), onclick: () => {
       state.noteHelp = !state.noteHelp; help.hidden = !state.noteHelp; qb.classList.toggle('on', state.noteHelp); qb.setAttribute('aria-expanded', String(state.noteHelp));
     } }, '?');
     const prev = el('div', { class: 'nprev', 'aria-live': 'polite' });
@@ -2115,7 +2140,15 @@
       prev.hidden = !rows.length && !r.bad.length;
     };
     ta.addEventListener('input', show);
-    ta.addEventListener('focus', () => { for (const ms of [300, 700]) setTimeout(() => { place(); ta.scrollIntoView({ block: 'nearest' }); }, ms); }); // 폰 키보드가 다 올라온 뒤 다시 맞춤
+    const keepInView = () => { // 노트 안에서만 스크롤해서 글 칸이 보이게 (페이지는 안 움직임)
+      const body = panel.querySelector('.body'); if (!body || !ta.isConnected) return;
+      const btn = panel.querySelector('.form .btn.pri'); // 글 칸 + 「넣기」 버튼까지 보이게
+      const r = ta.getBoundingClientRect(), br = body.getBoundingClientRect();
+      if (btn) { const bb = btn.getBoundingClientRect(); if (bb.bottom - r.top <= br.height - 8) { r.bottom2 = bb.bottom; } }
+      if (r.top < br.top) body.scrollTop -= br.top - r.top + 8; else { const bot = Math.max(r.bottom, r.bottom2 || 0); if (bot > br.bottom) body.scrollTop += Math.min(r.top - br.top - 8, bot - br.bottom + 8); }
+    };
+    ta.addEventListener('focus', () => { clearTimeout(blurTimer); noteFocused = true; place(); for (const ms of [150, 400, 800]) setTimeout(() => { place(); keepInView(); }, ms); }); // 키보드가 다 올라온 뒤 다시 맞춤
+    ta.addEventListener('blur', () => { clearTimeout(blurTimer); blurTimer = setTimeout(() => { noteFocused = false; place(); }, 450); }); // 「넣기」를 누르는 사이 노트가 움직이지 않게 조금 있다가
     ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); save(); } }); // PC: Ctrl+Enter 로 바로 넣기
     show();
     const done = () => { state.editingId = null; state.draft = null; state.noteDraft = null; };

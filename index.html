@@ -81,7 +81,13 @@
   .tabs button { font-size: 13px; padding: 8px 4px; }
   summary { font-size: 14px; }
   details p { font-size: 13px; }
-  .btn.sub { font-size: 13.5px; padding: 10px; }
+  /* 문장은 한 줄씩, 가운데 정렬 */
+  .ln { display: block; }
+  .feat div, .note, details p, summary { text-align: center; word-break: keep-all; }
+  .note { margin: 14px 0 0; }
+  summary { list-style-position: inside; }
+  details p { line-height: 1.65; text-align: left; background: var(--soft); border-radius: 12px; padding: 10px 12px; margin-top: 10px; }
+  @media (max-width: 374px) { details p { font-size: 12px; padding: 9px 10px; } }
 </style>
 </head>
 <body>
@@ -96,16 +102,16 @@
   <section class="card">
     <h2 style="text-align:center">이런 걸 해줘요</h2>
     <div class="feat">
-      <div><b>💌 약속 자동 저장</b>캐릭터랑 만나기로 한 장소·시간을 대화에서 찾아 할 일로</div>
-      <div><b>🎯 미션 · 📌 일정</b>시스템 미션, 퀘스트, 상태창 일정까지 (유저 일정만 추적)</div>
-      <div><b>📅 이야기 속 날짜 기준</b>「내일」, 「사흘 뒤」를 상태창 날짜로 계산 (디데이로 표시해요)</div>
-      <div><b>✅ 끝난 건 한 줄로</b>날짜가 지나면 저절로 체크돼서 「끝난 것」에 쏙 접혀요</div>
-      <div><b>🤖 AI한테 알려주기</b>그남이 까먹을 것 같을 땐 눌러서 채팅창으로 입력돼요</div>
-      <div><b>☁️ 폰·PC 드라이브 연동</b>내 구글 드라이브로 기기끼리 맞춰요</div>
-      <div><b>🏠 지금 방 약속만</b>지금 플레이하는 채팅방 약속만 보여요 · 자주 안 가는 방은 한 번에 정리</div>
-      <div><b>📜 옛 로그는 조용히</b>이전 턴(예전 이야기)은 약속에 안 넣어요</div>
+      <div><b>💌 약속 자동 저장</b><span class="ln">캐릭터랑 만나기로 한 장소·시간을</span><span class="ln">대화에서 찾아 할 일로</span></div>
+      <div><b>🎯 미션 · 📌 일정</b><span class="ln">시스템 미션, 퀘스트, 상태창 일정까지</span><span class="ln">(유저 일정만 추적)</span></div>
+      <div><b>📅 이야기 속 날짜 기준</b><span class="ln">「내일」, 「사흘 뒤」를 상태창 날짜로 계산</span><span class="ln">(디데이로 표시해요)</span></div>
+      <div><b>✅ 끝난 건 한 줄로</b><span class="ln">날짜가 지나면 저절로 체크돼서</span><span class="ln">「끝난 것」에 쏙 접혀요</span></div>
+      <div><b>🤖 AI한테 알려주기</b><span class="ln">그남이 까먹을 것 같을 땐 눌러서</span><span class="ln">채팅창으로 입력돼요</span></div>
+      <div><b>☁️ 폰·PC 드라이브 연동</b><span class="ln">내 구글 드라이브로 기기끼리 맞춰요</span></div>
+      <div><b>🏠 지금 방 약속만</b><span class="ln">지금 플레이하는 채팅방 약속만 보여요</span><span class="ln">자주 안 가는 방은 한 번에 정리</span></div>
+      <div><b>📜 옛 로그는 조용히</b><span class="ln">이전 턴(예전 이야기)은</span><span class="ln">약속에 안 넣어요</span></div>
     </div>
-    <p class="muted" style="margin:14px 0 0">조아바 독에도 쏙 들어가요. 대화 내용은 내 기기 밖으로 나가지 않아요.</p>
+    <p class="muted note"><span class="ln">조아바 독에도 쏙 들어가요.</span><span class="ln">대화 내용은 내 기기 밖으로 나가지 않아요.</span></p>
   </section>
   <section class="card">
     <h2 style="text-align:center">치매 노트 설치하기</h2>
@@ -118,16 +124,13 @@
   <section class="card">
     <h2 style="text-align:center">자주 묻는 것</h2>
     <details><summary>버튼을 눌렀는데 코드만 잔뜩 보여요</summary>
-      <p>Tampermonkey(아이폰은 Userscripts 또는 Stay, 갤럭시는 파이어폭스 + Tampermonkey)가 아직 안 깔렸거나 꺼져 있어요. 크롬은 확장프로그램 관리 → Tampermonkey 「세부정보」 → 「사용자 스크립트 허용」을 꼭 켜주세요.</p></details>
-    <details><summary>설치 화면이 멈춰서 안 넘어가요 (PC)</summary>
-      <p>Tampermonkey 아이콘 → 대시보드 → 「유틸리티」 → 「URL에서 설치」에 아래 버튼 주소를 붙여넣어도 돼요.
-      <br><button class="btn sub" id="copy" style="margin-top:8px">설치 주소 복사</button></p></details>
+      <p><span class="ln">Tampermonkey가 아직 안 깔렸거나 꺼져 있어요.</span><span class="ln">아이폰은 Userscripts 또는 Stay,</span><span class="ln">갤럭시는 파이어폭스 + Tampermonkey를 써요.</span><span class="ln">크롬은 확장프로그램 관리 → Tampermonkey</span><span class="ln">「세부정보」 → 「사용자 스크립트 허용」을 켜주세요.</span></p></details>
     <details><summary>크랙에서 📧 버튼이 안 보여요</summary>
-      <p>새로고침해 보세요. 아이폰은 주소창 🧩 → Userscripts(또는 Stay)가 이 사이트에서 켜져 있는지 확인해 주세요.</p></details>
+      <p><span class="ln">새로고침해 보세요.</span><span class="ln">아이폰은 주소창 🧩를 눌러</span><span class="ln">Userscripts(또는 Stay)가 이 사이트에서</span><span class="ln">켜져 있는지 확인해 주세요.</span></p></details>
     <details><summary>놓친 약속은 어떻게 넣어요?</summary>
-      <p>채팅 문장을 드래그(폰은 길게 눌러 선택)하면 「📧 할 일로 저장」이 떠요. 아니면 노트에서 직접 써도 돼요.</p></details>
+      <p><span class="ln">채팅 문장을 드래그(폰은 길게 눌러 선택)하면</span><span class="ln">「📧 할 일로 저장」이 떠요.</span><span class="ln">아니면 노트에서 직접 써도 돼요.</span></p></details>
     <details><summary>쓰는 방법은 어디서 봐요?</summary>
-      <p>치매 노트를 열고 제목 옆 <b>?</b> 버튼을 누르면 기능마다 설명이 다 있어요.</p></details>
+      <p><span class="ln">치매 노트를 열고 제목 옆 <b>?</b> 버튼을 누르면</span><span class="ln">기능마다 설명이 다 있어요.</span></p></details>
   </section>
 
   <footer>📧 치매 노트 for 랙시들</footer>
@@ -135,10 +138,6 @@
 
 <script>
   const RAW = document.getElementById('install').href;
-  document.getElementById('copy').onclick = async (e) => {
-    try { await navigator.clipboard.writeText(RAW); e.target.textContent = '복사했어요 ✓'; }
-    catch { prompt('이 주소를 복사하세요', RAW); }
-  };
 
   // 최신 버전 번호 보여주기 (실패하면 그냥 둠)
   fetch(RAW, { cache: 'no-store' }).then(r => r.text()).then(t => {

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         치매 노트 for 랙시들
 // @namespace    promise-keeper.crack
-// @version      1.1.22
+// @version      1.1.23
 // @description  캐릭터 채팅에서 유저와 캐릭터의 약속, 미션을 찾아 투두리스트로 정리해요. 이야기 속 날짜 기준. PC·아이폰·갤럭시 지원.
 // @updateURL    https://raw.githubusercontent.com/makerrrr2123/promise-keeper/main/promise-keeper.user.js
 // @downloadURL  https://raw.githubusercontent.com/makerrrr2123/promise-keeper/main/promise-keeper.user.js
@@ -21,7 +21,7 @@
 
 (() => {
   'use strict';
-  const VERSION = '1.1.22';
+  const VERSION = '1.1.23';
   const WHATS_NEW = '📝 할 일 직접 쓰기가 한 칸으로! · 🔽 바깥 누르면 노트가 아래로 접혀요 · 🛡️ 직접 쓴 할 일은 업데이트해도 안 사라져요 · 🎯 채팅방에서만 약속을 찾아요';
   if (window.__promiseKeeperLoaded) return;
   window.__promiseKeeperLoaded = true;
@@ -1106,9 +1106,9 @@
     .form .btn { flex: none; height: 34px; font-size: 13.5px; padding: 0 16px; border-radius: 10px; }
     .form .btn.del { padding: 0 6px; }
     .form .fhead { display: flex; align-items: center; gap: 6px; }
-    .form .fhead .ft { flex: 1; min-width: 0; }
-    .form .fhead .btn { height: 30px; font-size: 13px; padding: 0 14px; border-radius: 9px; }
-    .form .fhead .btn.del { padding: 0 8px; }
+    .form .fhead .ft { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .form .fhead .btn { flex: none; height: 28px; font-size: 12.5px; padding: 0 11px; border-radius: 8px; }
+    .form .fhead .btn.del { padding: 0 6px; background: none; }
     .nhelp { background: #fff; border: 1px dashed #e3c2cd; border-radius: 12px; padding: 10px 12px; display: grid; gap: 8px; font-size: 12.5px; }
     .nhelp[hidden] { display: none; }
     .nhex { white-space: pre-line; line-height: 1.6; color: #77777f; }
@@ -2078,6 +2078,23 @@
     }
   }
 
+  // 목록에 보이는 짧은 제목: "도윤 / 학교 정문 앞 만남" (긴 문장·원문은 눌러서 펼치면)
+  function shortTitle(it) {
+    const full = it.summary || autoSummary(it);
+    if (it.manual || it.edited || it.cat !== 'meet' || (!it.who && !it.place)) return full; // 직접 쓴 건 쓴 그대로
+    let place = (it.place || '').trim();
+    if (place) {
+      place = place.split(/의\s+/).pop().trim(); // "학교 근처 공원 앞의 작은 카페" → "작은 카페"
+      place = place.replace(/^(?:이|그|저|요|그곳|여기|거기)\s+/, ''); // "이 호숫가" → "호숫가"
+      const w = place.split(/\s+/);
+      if (place.length > 12 && w.length > 2) place = w.slice(-2).join(' ');
+    }
+    let act = full.includes('에서') ? full.replace(/^.*?에서\s*/, '') : full;
+    if (it.who) act = act.replace(new RegExp('^' + it.who.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s?(?:와|과|을|를|이랑|랑|하고|한테|에게|이|가)?\\s*'), '');
+    act = act.replace(/하기로\s?(?:함|했음)$/, '').replace(/만나기로\s?(?:함|했음)$/, '만남').replace(/기로\s?(?:함|했음)$/, '기').trim() || '약속';
+    const t = [it.who, [place, act].filter(Boolean).join(' ')].filter(Boolean).join(' / ');
+    return t.length < full.length ? t : full;
+  }
   function row(it) {
     const c = CATS[it.cat] || CATS.meet;
     const expanded = state.expandedId === it.id;
@@ -2088,10 +2105,11 @@
         el('div', { class: 'line' },
           el('span', { class: 'emo' }, c.icon),
           it.time && el('span', { class: 'tm' }, fmtTime(it.time)),
-          it.summary || autoSummary(it),
+          shortTitle(it),
           it.isNew && el('span', { class: 'new' }, 'NEW')),
         subs.length > 0 && el('div', { class: 'sub' }, subs.join(' · ')),
         expanded && el('div', { class: 'detail', onclick: (e) => e.stopPropagation() },
+          shortTitle(it) !== (it.summary || autoSummary(it)) && el('div', {}, '📌 ' + (it.summary || autoSummary(it))),
           it.text && el('div', {}, '“' + it.text + '”'),
           it.memo && el('div', {}, '📝 ' + it.memo),
           el('div', {}, `${c.name}${it.who ? ' · 👤 ' + it.who : ''}${it.place ? ' · 📍 ' + it.place : ''}`),

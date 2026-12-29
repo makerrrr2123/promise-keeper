@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         치매 노트 for 랙시들
 // @namespace    promise-keeper.crack
-// @version      1.1.14
+// @version      1.1.17
 // @description  캐릭터 채팅에서 유저와 캐릭터의 약속, 미션을 찾아 투두리스트로 정리해요. 이야기 속 날짜 기준. PC·아이폰·갤럭시 지원.
 // @updateURL    https://raw.githubusercontent.com/makerrrr2123/promise-keeper/main/promise-keeper.user.js
 // @downloadURL  https://raw.githubusercontent.com/makerrrr2123/promise-keeper/main/promise-keeper.user.js
@@ -21,8 +21,8 @@
 
 (() => {
   'use strict';
-  const VERSION = '1.1.14';
-  const WHATS_NEW = '잠..지...만요..계속..수정..중...🤖';
+  const VERSION = '1.1.17';
+  const WHATS_NEW = '📝 할 일 직접 쓰기가 한 칸으로! (쓰는 법은 ? 눌러보기) · 🔽 바깥 누르면 노트가 아래로 접혀요 · 🛡️ 직접 쓴 할 일은 업데이트해도 안 사라져요 · 🎯 채팅방에서만 약속을 찾아요';
   if (window.__promiseKeeperLoaded) return;
   window.__promiseKeeperLoaded = true;
 
@@ -45,6 +45,7 @@
   const KEY_SYSROOM = 'pk_sysroom_v1'; // 시스템 창이 캐릭터들한테 뜨는 방 (미연시 역하렘 등)
   const KEY_SENT = 'pk_sent_v1'; // 방마다 내가 보낸 최근 메시지 몇 개 (내 캐릭터 이름 찾기용, 이 기기에만 저장)
   const KEY_DRIVE = 'pk_drive_v1';
+  const KEY_CHATROOMS = 'pk_chatrooms_v1'; // 채팅 입력칸을 본 적 있는 방 (이런 방은 잠깐 입력칸이 안 보여도 정리 안 함)
   // 한 곳이 지워져도(업데이트·재설치로 확장 저장소가 비거나, 사이트가 localStorage를 비워도) 남도록 IndexedDB에도 한 벌 더
   const idb = (() => {
     let p;
@@ -713,7 +714,7 @@
     open: false, scope: 'room', cat: 'all',
     expandedId: null, editingId: null, draft: null, showDone: false,
     candidates: [], rejected: [], byes: [], theme: 'system', unread: {}, updated: '',
-    view: 'list', who: '', showPast: false, turnSig: {}, alerted: {}, remote: null, newVer: '', deleted: {}, drive: null, driveBusy: false, driveEdit: false,
+    view: 'list', who: '', showPast: false, turnSig: {}, alerted: {}, chatRooms: {}, remote: null, newVer: '', deleted: {}, drive: null, driveBusy: false, driveEdit: false,
   };
   async function load() {
     const old = Date.now() - 120 * 86400000; // 지운 기록은 넉 달만
@@ -748,6 +749,7 @@
     state.turnSig = await sget(KEY_TURN, {});
     state.sentByRoom = await sget(KEY_SENT, {});
     state.sysRoom = await sget(KEY_SYSROOM, {});
+    state.chatRooms = await sget(KEY_CHATROOMS, {});
     state.drive = await sgetPriv(KEY_DRIVE, null);
   }
   const persist = () => { schedulePush(); return sset(KEY_ITEMS, state.items); };
@@ -1004,6 +1006,33 @@
     .grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
     .inp { display: block; width: 100%; min-width: 0; height: 44px; margin: 0; padding: 0 12px; border: 1px solid #e3e3e9; border-radius: 12px; background: #fff; color: #222; font-size: 16px; line-height: 42px; -webkit-appearance: none; appearance: none; }
     .inp::placeholder { color: #b4b4bc; }
+    .form { gap: 9px; padding: 12px; }
+    .fhead { display: flex; align-items: center; gap: 6px; }
+    .qbtn.on { background: #ff5c8a; border-color: #ff5c8a; color: #fff; }
+    .form .catpick { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+    .form .catpick button { height: auto; border: none; background: none; padding: 4px 2px; font-size: 13.5px; color: #555; display: inline-flex; align-items: center; gap: 6px; border-radius: 6px; }
+    .form .catpick button.on { background: none; color: #d63364; font-weight: 800; }
+    .form .catpick .dot { width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid #c4c4cc; box-sizing: border-box; flex: none; display: grid; place-items: center; }
+    .form .catpick button.on .dot { border-color: #ff5c8a; }
+    .form .catpick button.on .dot::after { content: ''; width: 8px; height: 8px; border-radius: 50%; background: #ff5c8a; }
+    .form .btns { align-items: center; gap: 6px; } .form .btns .sp { flex: 1; }
+    .form .btn { flex: none; height: 34px; font-size: 13.5px; padding: 0 16px; border-radius: 10px; }
+    .form .btn.del { padding: 0 6px; }
+    .nhelp { background: #fff; border: 1px dashed #e3c2cd; border-radius: 12px; padding: 10px 12px; display: grid; gap: 8px; font-size: 12.5px; }
+    .nhelp[hidden] { display: none; }
+    .nhex { white-space: pre-line; line-height: 1.6; color: #77777f; }
+    .nhtip { color: #9a9aa3; font-size: 11.5px; line-height: 1.5; }
+    .nhelp .btn.sm { justify-self: start; background: #fff0f4; color: #d63364; height: 28px; font-size: 12px; }
+    textarea.inp.note { height: auto; min-height: 112px; padding: 10px 12px; line-height: 1.6; resize: vertical; white-space: pre-wrap; font-family: inherit; }
+    textarea.inp.note::placeholder { color: #bdbdc6; }
+    .nprev { display: grid; gap: 4px; background: #fff; border: 1px solid #ececf1; border-radius: 12px; padding: 10px 12px; font-size: 13px; line-height: 1.5; }
+    .nrow { display: flex; gap: 10px; } .nrow b { flex: none; width: 3.2em; color: #8a8a93; font-weight: 700; } .nrow span { min-width: 0; word-break: keep-all; overflow-wrap: anywhere; }
+    .nrow.warn span { color: #d63364; }
+    /* 할 일 쓰는 동안: 작게(로그 보면서 쓰기) ↔ 위로 올리면 크게 */
+    .panel.formmode .info, .panel.formmode .notice, .panel.formmode .filters, .panel.formmode .foot, .panel.formmode .head .seg { display: none; }
+    .growbar { flex: none; display: block; width: 100%; border: none; background: none; padding: 6px 0 2px; cursor: grab; touch-action: none; color: #9a9aa3; font-size: 11.5px; }
+    .growbar::before { content: ''; display: block; width: 40px; height: 4px; border-radius: 2px; background: #d6d6dc; margin: 0 auto 4px; }
+    .panel.formmode .grip { display: none; }
     .inp:focus { outline: none; border-color: #ff8aa8; box-shadow: 0 0 0 3px rgba(255,92,138,.14); }
     .inp::-webkit-date-and-time-value { text-align: left; margin: 0; }
     .inp::-webkit-calendar-picker-indicator { opacity: .5; }
@@ -1112,6 +1141,10 @@
     :host(.dark) .form { background: #27272c; }
     :host(.dark) .inp { background: #1b1b1f; border-color: #3a3a40; color: #ececf1; color-scheme: dark; }
     :host(.dark) .inp::placeholder { color: #6f6f78; }
+    :host(.dark) .nhelp { background: #1b1b1f; border-color: #4a3a40; } :host(.dark) .nhex { color: #a3a3ad; }
+    :host(.dark) .form .catpick button { background: none; color: #c9c9d0; } :host(.dark) .form .catpick button.on { color: #ff9dbb; } :host(.dark) .form .catpick .dot { border-color: #5a5a62; }
+    :host(.dark) .nhelp .btn.sm { background: #3a2430; color: #ff9dbb; }
+    :host(.dark) .nprev { background: #1b1b1f; border-color: #3a3a40; } :host(.dark) .growbar::before { background: #45454c; }
     :host(.dark) .catpick button { background: #1b1b1f; border-color: #3a3a40; color: #c9c9d0; }
     :host(.dark) .catpick button.on { background: #3a2430; border-color: #ff5c8a; color: #ff9dbb; }
     :host(.dark) .quote { background: #1b1b1f; border-color: #3a3a40; color: #b8b8c0; }
@@ -1182,6 +1215,8 @@
     placePanel();
   }
   const inJoahbar = () => fab.hasAttribute('data-joahbar-in');
+  let lastPanelCss = null;
+  const setPanelCss = (css) => { if (css !== lastPanelCss) { lastPanelCss = css; panel.style.cssText = css; } }; // 같은 위치면 다시 안 그림 (0.8초마다 도는 위치 맞추기 가볍게)
   function placePanel() {
     if (panel.hidden) return;
     const sheet = isMobile();
@@ -1189,14 +1224,14 @@
     if (sheet) {
       const vv = window.visualViewport;
       const kb = vv ? Math.max(0, innerHeight - (vv.height + vv.offsetTop)) : 0;
-      panel.style.cssText = `bottom:${kb}px;` + (kb && !state.mini ? `max-height:${Math.round(vv.height - 8)}px;` : '');
+      setPanelCss(`bottom:${kb}px;` + (kb && !state.mini ? `max-height:${Math.round(vv.height - 8)}px;` : '') + formMaxH());
       placeToast();
       return;
     }
     if (state.mini) { // 접힌 동안엔 화면 맨 아래에 붙여서 로그가 보이게
       const fr = fab.getBoundingClientRect(), W = Math.min(400, innerWidth - 16);
       const leftSide = fr.width ? fr.left + fr.width / 2 < innerWidth / 2 : false;
-      panel.style.cssText = `bottom:0;border-radius:14px 14px 0 0;` + (leftSide ? `left:${Math.min(Math.max(8, fr.left), innerWidth - W - 8)}px;` : `right:${Math.min(Math.max(8, innerWidth - fr.right), innerWidth - W - 8)}px;`);
+      setPanelCss(`bottom:0;border-radius:14px 14px 0 0;` + (leftSide ? `left:${Math.min(Math.max(8, fr.left), innerWidth - W - 8)}px;` : `right:${Math.min(Math.max(8, innerWidth - fr.right), innerWidth - W - 8)}px;`));
       placeToast();
       return;
     }
@@ -1208,9 +1243,9 @@
         const right = jh.left + jh.width / 2 > innerWidth / 2;
         const left = right ? Math.max(8, jh.left - W - 10) : Math.min(innerWidth - W - 8, jh.right + 10);
         const top = Math.max(8, Math.min(innerHeight - H - 8, jh.top + jh.height / 2 - H / 2));
-        panel.style.cssText = `left:${left}px;top:${top}px;max-height:${innerHeight - top - 8}px;`;
+        setPanelCss(`left:${left}px;top:${top}px;max-height:${innerHeight - top - 8}px;` + formMaxH());
         placeToast();
-      } else panel.style.cssText = `right:16px;bottom:90px;`;
+      } else setPanelCss(`right:16px;bottom:90px;`);
       return;
     }
     // 버튼이 화면 어디에 있든 패널이 화면 안에 들어오게
@@ -1225,8 +1260,14 @@
       h = `bottom:${b}px;max-height:min(82vh,${innerHeight - b - 8}px);`;
     }
     const w = fr.left + fr.width / 2 < innerWidth / 2 ? `left:${Math.max(8, fr.left)}px;` : `right:${Math.max(8, innerWidth - fr.right)}px;`;
-    panel.style.cssText = h + w;
+    setPanelCss(h + w + formMaxH());
     placeToast();
+  }
+  // 할 일 쓰는 동안은 보이는 화면의 절반만 (키보드가 올라와도 그 위 로그가 보이게)
+  function formMaxH() {
+    if (!state.editingId || state.formTall || state.view !== 'list') return '';
+    const vv = window.visualViewport;
+    return `max-height:${Math.round(Math.max(220, Math.min(420, (vv ? vv.height : innerHeight) * 0.5)))}px;`;
   }
 
   /* ---------- 공통 ---------- */
@@ -1630,9 +1671,23 @@
     collecting = run.catch(() => {});
     return run;
   }
+  // 채팅방인지: 채팅 입력칸이 있는 화면만 (충전·이벤트·캐릭터 소개 화면의 글은 안 읽음)
+  const isChatPage = () => [...document.querySelectorAll('textarea, [contenteditable="true"], [contenteditable=""]')]
+    .some((n) => !host.contains(n) && n.getClientRects().length && !n.closest('[role="dialog"]'));
   async function collectNow(manual, quiet, live = true) { // live: 방금 진행된 턴에서 찾은 것 (아니면 조용히 넣기만)
-    scan(manual);
     const room = roomKey();
+    if (!isChatPage()) { // 채팅방이 아니면 안 찾고, 예전에 잘못 찾은 것도 정리
+      if (!state.chatRooms[room] && performance.now() > 8000) {
+        const n0 = state.items.length;
+        state.items = state.items.filter((i) => i.room !== room || i.manual || i.edited);
+        if (state.items.length !== n0) { await persist(); if (!state.editingId) render(); }
+      }
+      state.candidates = [];
+      if (manual) toast('채팅방에서만 찾아요');
+      return 0;
+    }
+    if (!state.chatRooms[room]) { state.chatRooms[room] = 1; sset(KEY_CHATROOMS, state.chatRooms); }
+    scan(manual);
     const known = new Set([...state.items.filter((i) => i.room === room).map((i) => i.srcKey || keyOf(i)), ...(state.dismissed[room] || [])]);
     const before = state.items.length;
     const still = new Set(state.candidates.map(srcKeyOf)); // 지금 규칙으로도 찾아지는 건 그대로
@@ -1681,14 +1736,34 @@
   }
 
   /* ---------- 렌더 ---------- */
+  // 할 일 쓰는 동안 맨 위 손잡이: 누르거나 위로 끌면 크게, 아래로 끌면 다시 작게
+  let lastEditing = null;
+  function growBar() {
+    const b = el('button', { class: 'growbar', type: 'button', 'aria-label': state.formTall ? '작게 보기' : '크게 보기' }, state.formTall ? '﹀ 내려서 작게 (로그 보면서 쓰기)' : '︿ 눌러서·올려서 크게');
+    let y0 = null, moved = false;
+    b.addEventListener('pointerdown', (e) => { y0 = e.clientY; moved = false; try { b.setPointerCapture(e.pointerId); } catch {} });
+    b.addEventListener('pointermove', (e) => {
+      if (y0 == null) return;
+      const dy = e.clientY - y0;
+      if (Math.abs(dy) > 24) { moved = true; const tall = dy < 0; y0 = null; if (tall !== !!state.formTall) { state.formTall = tall; render(); } }
+    });
+    b.addEventListener('pointerup', () => { y0 = null; });
+    b.addEventListener('click', (e) => { e.stopPropagation(); if (moved) return; state.formTall = !state.formTall; render(); });
+    return b;
+  }
   function render() {
     updateBadge();
     if (panel.hidden) return;
     if (state.view === 'tools' && shadow.activeElement && shadow.activeElement.matches('input')) return; // 주소 치는 중엔 안 다시 그림
     const keep = panel.querySelector('.body')?.scrollTop || 0, keepView = state.view;
+    const fta = shadow.activeElement && shadow.activeElement.matches('textarea.note') ? [shadow.activeElement.selectionStart, shadow.activeElement.selectionEnd] : null; // 쓰는 중에 다시 그려져도 커서 그대로
     const st = state.storyByRoom[roomKey()];
+    const formOn = !!state.editingId && state.view === 'list';
+    if (state.editingId !== lastEditing) { state.formTall = false; lastEditing = state.editingId; }
+    panel.classList.toggle('formmode', formOn);
     panel.replaceChildren(...[
       el('div', { class: 'grip' }),
+      formOn && growBar(),
       el('div', { class: 'head' },
         state.view === 'list'
           ? el('div', { class: 'title' }, '📧 치매 노트', el('button', { class: 'qbtn', title: '도움말', 'aria-label': '도움말', onclick: () => { state.view = 'help'; render(); } }, '?'))
@@ -1730,7 +1805,11 @@
     if (state.view === 'tools') renderTools(body); else if (state.view === 'help') renderHelp(body); else renderTodo(body);
     if (keepView === state.view && keep) body.scrollTop = keep;
     placePanel();
+    if (fta) { const t = panel.querySelector('textarea.note'); if (t) { t.focus({ preventScroll: true }); try { t.setSelectionRange(...fta); } catch {} } }
+    if (formOn && formJustOpened !== state.editingId) { formJustOpened = state.editingId; body.querySelector('.form')?.scrollIntoView({ block: 'start' }); const t = body.querySelector('textarea.note'); if (t && state.editingId === 'new' && !t.value) t.focus({ preventScroll: true }); } // 직접 추가: 바로 쓰기
+    if (!formOn) formJustOpened = null;
   }
+  let formJustOpened = null;
 
   // 분류 + 👤 캐릭터를 옆으로 넘기는 한 줄로
   function filterRow() {
@@ -1917,37 +1996,111 @@
     );
   }
 
+  /* ---------- 할 일을 한 칸에 통째로 적기: 「할 일: …」「날짜: …」 줄로 나눠 알아봄 ---------- */
+  const NOTE_FIELDS = [['summary', '할 일'], ['date', '날짜'], ['time', '시간'], ['who', '누구'], ['place', '장소'], ['memo', '메모']];
+  const NOTE_LABEL = /^\s*[-•·]?\s*(할\s?일|내용|날짜|일자|언제|시간|시각|몇\s?시|누구|누가|캐릭터|사람|장소|어디|위치|메모|분류|종류)\s*[:：]\s*(.*)$/;
+  const NOTE_PH = '할 일: 도서관에서 같이 공부하기\n날짜: 2025.03.14  (내일·토요일도 돼요)\n시간: 오후 3시\n누구: 하린\n장소: 학교 정문 앞\n메모: 노트북 챙기기\n\n필요한 줄만 써도 돼요. 대화 문장을 그대로 붙여 넣어도 알아서 나눠요';
+  const noteKey = (k) => (/할|내용/.test(k) ? 'summary' : /날짜|일자|언제/.test(k) ? 'date' : /시간|시각|몇/.test(k) ? 'time' : /누|캐릭|사람/.test(k) ? 'who' : /장소|어디|위치/.test(k) ? 'place' : /메모/.test(k) ? 'memo' : 'cat');
+  function noteDate(v, base) {
+    let m;
+    if ((m = v.match(/(\d{4})\s?[.\-\/년]\s?(\d{1,2})\s?[.\-\/월]\s?(\d{1,2})/))) return +m[2] >= 1 && +m[2] <= 12 && +m[3] >= 1 && +m[3] <= 31 ? `${m[1]}-${pad(+m[2])}-${pad(+m[3])}` : '';
+    if ((m = v.match(/^\s*(\d{1,2})\s?[.\/\-]\s?(\d{1,2})(?!\d)/))) v = `${+m[1]}월 ${+m[2]}일`;
+    return parseWhen(v, base).date;
+  }
+  function noteTime(v, base) {
+    const m = v.match(/(오전|오후|아침|낮|저녁|밤|새벽)?\s*(\d{1,2}):(\d{2})/);
+    if (m) { let h = +m[2]; if (/오후|저녁|밤/.test(m[1] || '') && h < 12) h += 12; if (/오전|아침|새벽/.test(m[1] || '') && h === 12) h = 0; return h <= 23 && +m[3] < 60 ? `${pad(h)}:${m[3]}` : ''; }
+    return parseWhen(v, { ...base, time: '' }).time;
+  }
+  function parseNote(raw, base) {
+    const lab = {}, free = [];
+    for (const line of raw.split('\n')) {
+      const m = line.match(NOTE_LABEL);
+      if (m) { const v = m[2].trim(); if (v) lab[noteKey(m[1])] = v; } else if (line.trim()) free.push(line.trim());
+    }
+    const r = { summary: '', date: '', time: '', who: '', place: '', memo: '', cat: '', text: '', bad: [] };
+    const freeText = free.join(' ');
+    if (freeText) { // 이름표 없이 쓴 줄: 대화 문장처럼 읽어서 날짜·시간·장소·사람 찾기
+      const a = analyzeSelection(freeText, base, '');
+      Object.assign(r, { date: a.date || '', time: a.time || '', who: a.who || '', place: a.place || '', cat: a.cat === 'mission' ? 'mission' : '' });
+      r.summary = freeText.length <= 80 ? freeText : a.summary || freeText.slice(0, 80);
+      r.text = freeText;
+    }
+    if (lab.summary) r.summary = lab.summary;
+    if (lab.date) { const d = noteDate(lab.date, base); if (d) r.date = d; else r.bad.push('날짜'); }
+    if (lab.time) { const t = noteTime(lab.time, base); if (t) r.time = t; else r.bad.push('시간'); }
+    for (const k of ['who', 'place', 'memo']) if (lab[k]) r[k] = lab[k];
+    if (lab.cat) r.cat = /미션|임무|퀘스트|과제/.test(lab.cat) ? 'mission' : /일정|이벤트|행사/.test(lab.cat) ? 'event' : 'meet';
+    return r;
+  }
+  const noteText = (it) => [
+    it.summary && `할 일: ${it.summary}`,
+    it.date && `날짜: ${it.date.replace(/-/g, '.')}`,
+    it.time && `시간: ${fmtTime(it.time)}`,
+    it.who && `누구: ${it.who}`,
+    it.place && `장소: ${it.place}`,
+    it.memo && `메모: ${it.memo}`,
+  ].filter(Boolean).join('\n');
+
   function editForm(it, isNew) {
-    let cat = CATS[it.cat] ? it.cat : 'meet';
-    const inp = (type, ph) => el('input', { class: 'inp', type, placeholder: ph || '' });
-    const f = { summary: inp('text', '비우면 자동으로 정리돼요'), date: inp('date'), time: inp('time'), who: inp('text', '예) 캐릭터 이름'), place: inp('text', '예) 학교 정문 앞'), memo: inp('text', '나만 볼 메모') };
-    for (const k of Object.keys(f)) f[k].value = it[k] || '';
+    const key = isNew ? 'new' : it.id;
+    const d0 = state.noteDraft && state.noteDraft.key === key ? state.noteDraft : null; // 닫았다 열어도·다시 그려져도 쓰던 글 그대로
+    let cat = d0 ? d0.cat : CATS[it.cat] ? it.cat : 'meet', picked = d0 ? d0.picked : !isNew || !!it.text; // 분류를 직접 골랐으면 글로 바꾸지 않음
+    const base = { ...(state.storyByRoom[it.room || roomKey()] || liveStory() || { date: realToday(), time: '' }) };
+    const ta = el('textarea', { class: 'inp note', rows: '4', placeholder: '할 일: …\n날짜: …\n시간: …\n(쓰는 법은 위 ? 를 눌러요)', spellcheck: 'false', 'aria-label': '할 일 내용' });
+    ta.value = d0 ? d0.text : noteText(it);
+    const keepDraft = () => { state.noteDraft = { key, text: ta.value, cat, picked }; };
     const pick = el('div', { class: 'catpick', role: 'radiogroup', 'aria-label': '분류' });
-    const drawPick = () => pick.replaceChildren(...Object.entries(CATS).map(([k, c]) => el('button', { type: 'button', class: k === cat ? 'on' : '', role: 'radio', 'aria-checked': String(k === cat), onclick: () => { cat = k; drawPick(); } }, `${c.icon} ${c.name}`)));
+    const drawPick = () => pick.replaceChildren(...Object.entries(CATS).map(([k, c]) => el('button', { type: 'button', class: k === cat ? 'on' : '', role: 'radio', 'aria-checked': String(k === cat), onclick: () => { cat = k; picked = true; keepDraft(); drawPick(); } }, el('i', { class: 'dot' }), `${c.icon} ${c.name}`)));
     drawPick();
-    const auto0 = it.summary && it.summary === autoSummary(it);
+    // 쓰는 법: ? 를 누르면 열리고, 글을 써도 안 사라짐
+    const help = el('div', { class: 'nhelp', hidden: !state.noteHelp },
+      el('div', { class: 'nhex' }, NOTE_PH.split('\n\n')[0]),
+      el('div', { class: 'nhtip' }, '줄마다 「이름: 내용」 · 필요한 줄만 · 대화 문장을 그대로 붙여 넣어도 돼요'),
+      el('button', { type: 'button', class: 'btn sm', onclick: () => {
+        const tpl = '할 일: \n날짜: \n시간: \n누구: \n장소: \n메모: ';
+        if (!ta.value.trim()) ta.value = tpl; else if (!NOTE_LABEL.test(ta.value.split('\n')[0])) ta.value = tpl + '\n' + ta.value;
+        ta.focus(); ta.setSelectionRange(5, 5); show();
+      } }, '빈 틀 넣기'));
+    const qb = el('button', { type: 'button', class: 'qbtn' + (state.noteHelp ? ' on' : ''), title: '쓰는 법', 'aria-label': '쓰는 법', 'aria-expanded': String(!!state.noteHelp), onclick: () => {
+      state.noteHelp = !state.noteHelp; help.hidden = !state.noteHelp; qb.classList.toggle('on', state.noteHelp); qb.setAttribute('aria-expanded', String(state.noteHelp));
+    } }, '?');
+    const prev = el('div', { class: 'nprev', 'aria-live': 'polite' });
+    let r = parseNote(ta.value, base);
+    const show = () => {
+      r = parseNote(ta.value, base);
+      if (r.cat && !picked && r.cat !== cat) { cat = r.cat; drawPick(); }
+      keepDraft();
+      const val = { summary: r.summary || '', date: r.date ? fmtDateFull(r.date, base.off || 0) : '', time: r.time ? fmtTime(r.time) : '', who: r.who, place: r.place, memo: r.memo };
+      const rows = NOTE_FIELDS.filter(([k]) => val[k]).map(([k, l]) => el('div', { class: 'nrow' }, el('b', {}, l), el('span', {}, val[k])));
+      prev.replaceChildren(...rows, ...r.bad.map((l) => el('div', { class: 'nrow warn' }, el('b', {}, l), el('span', {}, '⚠️ 못 알아봤어요 · 예) 2025.03.14, 내일, 오후 3시'))));
+      prev.hidden = !rows.length && !r.bad.length;
+    };
+    ta.addEventListener('input', show);
+    ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); save(); } }); // PC: Ctrl+Enter 로 바로 넣기
+    show();
+    const done = () => { state.editingId = null; state.draft = null; state.noteDraft = null; };
     const save = async () => {
-      const v = Object.fromEntries(Object.entries(f).map(([k, n]) => [k, n.value.trim()]));
-      v.cat = cat; v.text = it.text || '';
-      // 자동 요약을 손대지 않았으면 바뀐 장소/사람으로 다시 만들기
-      if (!v.summary || (auto0 && v.summary === it.summary)) v.summary = autoSummary(v);
-      if (!v.summary && !v.text) { toast('할 일을 적어주세요'); f.summary.focus(); return; }
+      r = parseNote(ta.value, base);
+      if (!r.summary && !r.text && !r.date && !r.time && !r.who && !r.place && !r.memo) { toast('할 일을 적어주세요'); ta.focus(); return; } // 빈 칸으로 「넣기」 → 아무것도 안 넣음
+      const v = { cat, summary: r.summary, date: r.date, time: r.time, who: r.who, place: r.place, memo: r.memo, text: r.text || it.text || '' };
+      if (!v.summary) v.summary = autoSummary(v);
+      if (!v.summary && !v.text) { toast('할 일을 적어주세요'); ta.focus(); return; }
       if (isNew) await addItem(v); else { Object.assign(it, v, { edited: true, updatedAt: Date.now() }); delete it.isNew; await persist(); }
-      state.editingId = null; state.draft = null; render();
+      done(); render();
       toast(isNew ? '할 일에 넣었어요 📧' : '고쳤어요');
     };
-    const fld = (label, node) => el('label', { class: 'fld' }, el('span', {}, label), node);
     return el('div', { class: 'form' },
-      el('div', { class: 'fhead' }, isNew ? '＋ 할 일 넣기' : '✏️ 할 일 고치기'),
+      el('div', { class: 'fhead' }, isNew ? '＋ 할 일 넣기' : '✏️ 할 일 고치기', qb),
       pick,
-      fld('할 일', f.summary),
-      el('div', { class: 'grid2' }, fld('날짜', f.date), fld('시간', f.time)),
-      el('div', { class: 'grid2' }, fld('누구', f.who), fld('장소', f.place)),
-      fld('메모', f.memo),
+      ta,
+      help,
+      prev,
       it.text && el('div', { class: 'quote' }, el('span', {}, '원문'), it.text),
       el('div', { class: 'btns' },
-        !isNew && el('button', { class: 'btn del', onclick: () => { state.editingId = null; removeItem(it); } }, '빼기'),
-        el('button', { class: 'btn sec', onclick: () => { state.editingId = null; state.draft = null; render(); } }, '취소'),
+        !isNew && el('button', { class: 'btn del', onclick: () => { done(); removeItem(it); } }, '빼기'),
+        el('span', { class: 'sp' }),
+        el('button', { class: 'btn sec', onclick: () => { done(); render(); } }, '취소'),
         el('button', { class: 'btn pri', onclick: save }, isNew ? '넣기' : '저장')),
     );
   }
@@ -2032,7 +2185,7 @@
     if (e.composedPath().some((n) => n.classList && n.classList.contains('x'))) return; // × 는 그대로 닫기
     setMini(false); eatClick = Date.now(); // 커지게만 하고 그 아래 버튼은 안 눌리게
   }, true);
-  panel.addEventListener('click', (e) => { if (eatClick && Date.now() - eatClick < 800) { e.preventDefault(); e.stopPropagation(); } eatClick = 0; }, true);
+  panel.addEventListener('click', (e) => { if (eatClick && Date.now() - eatClick < 500) { e.preventDefault(); e.stopPropagation(); } eatClick = 0; }, true);
 
   /* ---------- 드래그/길게 눌러 선택 → 저장 ---------- */
   let selText = '', selNode = null, selTimer;
@@ -2063,7 +2216,7 @@
     const draft = analyzeSelection(ko, base, speaker);
     selPop.hidden = true;
     document.getSelection()?.removeAllRanges();
-    state.editingId = 'new'; state.draft = draft;
+    state.editingId = 'new'; state.draft = draft; state.noteDraft = null;
     toggle(true);
   });
 
@@ -2092,9 +2245,11 @@
       if (lastInLen >= 2 && len === 0) { lastSendAt = Date.now(); rememberSent(lastInText); tickTurn(true); }
       lastInLen = len; if (len) lastInText = txt;
     }, isMobile() ? 1500 : 800);
-    addEventListener('resize', place);
-    window.visualViewport?.addEventListener('resize', place);
-    window.visualViewport?.addEventListener('scroll', place);
+    let placeQ = false;
+    const placeSoon = () => { if (placeQ) return; placeQ = true; requestAnimationFrame(() => { placeQ = false; place(); }); }; // 스크롤·키보드 움직일 때 한 화면에 한 번만
+    addEventListener('resize', placeSoon);
+    window.visualViewport?.addEventListener('resize', placeSoon);
+    window.visualViewport?.addEventListener('scroll', placeSoon);
     let lastPath = location.pathname;
     setInterval(() => {
       if (location.pathname !== lastPath) { lastPath = location.pathname; state.editingId = null; state.candidates = []; state.who = ''; render(); }

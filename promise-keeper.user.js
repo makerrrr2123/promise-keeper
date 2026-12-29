@@ -1,10 +1,11 @@
 // ==UserScript==
 // @name         치매 노트 for 랙시들
 // @namespace    promise-keeper.crack
-// @version      1.1.26
+// @version      1.1.34
 // @description  캐릭터 채팅에서 유저와 캐릭터의 약속, 미션을 찾아 투두리스트로 정리해요. 이야기 속 날짜 기준. PC·아이폰·갤럭시 지원.
 // @updateURL    https://raw.githubusercontent.com/makerrrr2123/promise-keeper/main/promise-keeper.user.js
 // @downloadURL  https://raw.githubusercontent.com/makerrrr2123/promise-keeper/main/promise-keeper.user.js
+// @icon         data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PHJlY3Qgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0IiByeD0iMTQiIGZpbGw9IiNmZjVjOGEiLz48cmVjdCB4PSIxMSIgeT0iMTgiIHdpZHRoPSI0MiIgaGVpZ2h0PSIyOSIgcng9IjUiIGZpbGw9IiNmZmYiLz48cGF0aCBkPSJNMTMgMjFsMTkgMTQgMTktMTQiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI2ZmNWM4YSIgc3Ryb2tlLXdpZHRoPSI0IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz48L3N2Zz4=
 // @match        https://crack.wrtn.ai/*
 // @run-at       document-idle
 // @grant        GM_getValue
@@ -21,8 +22,8 @@
 
 (() => {
   'use strict';
-  const VERSION = '1.1.26';
-  const WHATS_NEW = '📜 옛 로그 구경할 땐 조용히 · 지금 턴 약속만 챙겨요';
+  const VERSION = '1.1.34';
+  const WHATS_NEW = '💌 약속은 편지로 · 🤖 AI한테 알려주기는 로봇으로';
   if (window.__promiseKeeperLoaded) return;
   window.__promiseKeeperLoaded = true;
 
@@ -317,10 +318,10 @@
   }
 
   /* =========================================================
-   * 4. 분류: 🤝 약속(유저↔캐릭터)  🎯 미션  🚩 목표(상태창)
+   * 4. 분류: 💌 약속(유저↔캐릭터)  🎯 미션  🚩 목표(상태창)
    * ========================================================= */
   const CATS = {
-    meet: { icon: '🤝', name: '약속' },
+    meet: { icon: '💌', name: '약속' },
     mission: { icon: '🎯', name: '미션' },
     event: { icon: '📌', name: '일정' },
   };
@@ -724,7 +725,7 @@
           else rejected.push(nk(ko));
         }
 
-        // 🤝 유저↔캐릭터 약속
+        // 💌 유저↔캐릭터 약속
         sents.forEach((s, i) => {
           if (mIdx.includes(i) || s.length < 3 || s.length > 220) return;
           if (isFarewell(s, me) || isVague(s, sents[i - 1])) { byes.push(nk(s)); return; } // 인사·막연한 말 → 약속 아님 (예전에 잘못 저장된 건 치우기)
@@ -1194,12 +1195,21 @@
     .lock { font-size: 12px; color: #8a8a93; line-height: 1.55; padding: 10px 12px; background: #f6f6f8; border-radius: 10px; margin-bottom: 12px; }
     .ver { text-align: center; font-size: 12px; color: #a3a3ab; padding: 16px 0 6px; }
     .duo.one { grid-template-columns: minmax(0, 1fr); }
+    .cdesc, .cnote, .row .lbl small { word-break: keep-all; overflow-wrap: anywhere; }
+    .cdesc.lines span { display: block; }
+    .tools .duo .btn, .tools .stack .btns .btn { height: 34px; font-size: 13.5px; border-radius: 10px; padding: 0 12px; } /* 설정 버튼은 작게 */
+    .trow { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 8px 14px 0; }
+    .trow > b { font-size: 14px; font-weight: 700; flex: none; }
+    .trow .seg { margin-left: 0; }
+    .ver { display: flex; align-items: center; justify-content: center; gap: 8px; }
+    .vup { border: none; background: #fff0f4; color: #d63364; font-size: 11px; font-weight: 700; height: 22px; padding: 0 8px; border-radius: 6px; cursor: pointer; }
+    :host(.dark) .vup { background: #3a2430; color: #ff9dbb; }
     details.card.moreset { padding-bottom: 4px; }
-    details.card.moreset > summary { list-style: none; display: flex; align-items: baseline; gap: 8px; min-height: 24px; padding-bottom: 10px; cursor: pointer; }
+    details.card.moreset > summary { list-style: none; display: flex; align-items: center; gap: 8px; height: 28px; margin-bottom: 10px; cursor: pointer; }
     details.card.moreset > summary::-webkit-details-marker { display: none; }
-    details.card.moreset > summary b { font-size: 15px; font-weight: 800; flex: none; }
-    details.card.moreset > summary small { flex: 1; min-width: 0; font-size: 12px; color: #9a9aa3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    details.card.moreset > summary::after { content: '›'; color: #b8b8c0; font-size: 20px; line-height: 1; transition: transform .15s; }
+    details.card.moreset > summary b { font-size: 15px; font-weight: 800; flex: none; line-height: 28px; }
+    details.card.moreset > summary small { flex: 1; min-width: 0; font-size: 12px; line-height: 28px; color: #9a9aa3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    details.card.moreset > summary::after { content: '›'; flex: none; width: 20px; height: 28px; display: flex; align-items: center; justify-content: center; color: #b8b8c0; font-size: 20px; line-height: 1; padding-bottom: 2px; box-sizing: border-box; transition: transform .15s; }
     details.card.moreset[open] > summary::after { transform: rotate(90deg); }
     .msec { border-top: 1px solid #f0f0f3; padding-top: 12px; }
     .msec .mh { display: block; font-size: 14px; font-weight: 700; }
@@ -1460,6 +1470,16 @@
     });
   }
   let remoteBusy = 0;
+  // 설정 맨 아래 버전 옆 「업데이트」 버튼용: 알림·반짝임과는 따로 (설정 열 때만 조용히 확인)
+  let footVer = '', footAt = 0;
+  async function checkFootVer() {
+    if (Date.now() - footAt < 10 * 60000) return;
+    footAt = Date.now();
+    try {
+      const m = (await fetchHead(`${UPDATE_URL}?t=${Date.now()}`)).match(/@version\s+([\d.]+)/);
+      if (m && m[1] !== footVer) { footVer = m[1]; if (newerThan(footVer, VERSION)) refreshTools(); }
+    } catch {}
+  }
   async function checkRemote(force) {
     const r = state.remote || {};
     if (Date.now() - remoteBusy < 20000 || (!force && Date.now() - (r.at || 0) < 10 * 60000)) return applyRemote();
@@ -1527,7 +1547,7 @@
     if (a || b) { await persist(); if (!state.editingId) render(); updateBadge(); }
   }
 
-  /* ---------- 🧠 AI한테 알려주기: 남은 약속·미션을 입력창에 ---------- */
+  /* ---------- 🤖 AI한테 알려주기: 남은 약속·미션을 입력창에 ---------- */
   const upcomingOf = (room) => { const t = todayOf(room); return state.items.filter((i) => i.room === room && !i.done && (!i.date || i.date >= t)).sort(byWhen); };
   const reminderText = (list) => '(기억: ' + list.map((i) => `${i.date ? (i.date.slice(0, 4) !== todayOf(i.room).slice(0, 4) ? i.date.slice(0, 4) + '.' : '') + fmtDateShort(i.date, i.dowOff) + ' ' : ''}${i.time ? fmtTime(i.time) + ' ' : ''}${i.summary || autoSummary(i)}`).join(' / ') + ')';
   function insertToInput(text) {
@@ -1928,7 +1948,7 @@
       state.view === 'list' && el('div', { class: 'foot' },
         el('button', { title: '대화 전체를 처음부터 다시 훑어요', onclick: async () => { await collect(true); render(); toast('대화 전체를 다시 훑었어요'); } }, '🔄 다시 찾기'),
         el('button', { onclick: () => { state.editingId = 'new'; state.draft = null; render(); } }, '＋ 직접 추가'),
-        el('button', { title: '남은 약속·미션을 채팅 입력창에 넣어요', onclick: () => remind(upcomingOf(roomKey())) }, '🧠 AI한테 알려주기')),
+        el('button', { title: '남은 약속·미션을 채팅 입력창에 넣어요', onclick: () => remind(upcomingOf(roomKey())) }, '🤖 AI한테 알려주기')),
     ].filter(Boolean));
     const body = panel.querySelector('.body');
     panel.classList.toggle('alt', state.view !== 'list');
@@ -1977,20 +1997,19 @@
       : el('span', { class: 'stat' }, el('i'), '연결됨');
     const card = (...kids) => el('div', { class: 'card' }, ...kids);
     const row = (title, sub, right) => el('div', { class: 'row' }, el('div', { class: 'lbl' }, el('b', {}, title), sub && el('small', {}, sub)), right);
+    const lines = (...ls) => el('p', { class: 'cdesc lines' }, ...ls.filter(Boolean).map((t) => el('span', {}, t))); // 설명은 한 문장씩 한 줄로
     const more = (title, ...kids) => el('div', { class: 'msec' }, el('b', { class: 'mh' }, title), ...kids);
     const editing = state.driveEdit;
     body.append(el('div', { class: 'tools' },
       // 자주 쓰는 것: 화면 → 드라이브. 나머지(파일·업데이트·연결 정보)는 「더보기」에 접어 둠
+      el('div', { class: 'trow' }, // 테마 [시스템·라이트·다크] (흰 상자 없이)
+          el('b', {}, '테마'),
+          el('span', { class: 'seg', role: 'radiogroup', 'aria-label': '테마' },
+            ...[['system', '시스템'], ['light', '라이트'], ['dark', '다크']].map(([k, t]) => el('button', { class: state.theme === k ? 'on' : '', role: 'radio', 'aria-checked': String(state.theme === k),
+              onclick: async () => { state.theme = k; await sset(KEY_THEME, k); applyTheme(); render(); } }, t)))),
       card(
-        el('div', { class: 'ch' }, el('b', {}, '🎨 화면')),
-        row('테마', null, el('span', { class: 'seg', role: 'radiogroup', 'aria-label': '테마' },
-          ...[['system', '시스템'], ['light', '라이트'], ['dark', '다크']].map(([k, t]) => el('button', { class: state.theme === k ? 'on' : '', role: 'radio', 'aria-checked': String(state.theme === k),
-            onclick: async () => { state.theme = k; await sset(KEY_THEME, k); applyTheme(); render(); } }, t)))),
-        row('📧 버튼 위치', fabPos ? '내가 옮긴 자리에 있어요' : '채팅 입력창 옆 기본 자리',
-          fabPos && el('button', { class: 'btn sm sec', onclick: async () => { fabPos = null; await sset(KEY_POS, null); place(); render(); toast('📧 버튼을 원래 자리로 옮겼어요'); } }, '원래 자리로'))),
-      card(
-        el('div', { class: 'ch' }, el('b', {}, '☁️ 폰·PC 같이 쓰기'), stat, dv && !editing && el('button', { class: 'tlink', onclick: driveTest }, '연결 확인')),
-        el('p', { class: 'cdesc' }, dv ? '구글 드라이브로 폰과 PC의 할 일을 맞춰요.' : '구글 드라이브를 연결하면 폰과 PC에서 같은 할 일을 봐요. 백업은 내 드라이브에만 저장돼요.'),
+        el('div', { class: 'ch' }, el('b', {}, '☁️ 폰·PC 드라이브 연동'), stat, dv && !editing && el('button', { class: 'tlink', onclick: driveTest }, '연결 확인')),
+        lines('구글 드라이브로 폰과 PC의 할 일을 맞춰요.', '백업은 내 드라이브에만 저장돼요.'),
         dv && dv.err && el('div', { class: 'warn' }, dv.err),
         dv && !editing && el('div', { class: 'duo' },
           el('button', { class: 'btn pri', disabled: state.driveBusy, onclick: () => driveSync(true, true) }, '드라이브에 저장'),
@@ -2020,26 +2039,26 @@
           el('p', { class: 'cnote' }, '📱 폰은 1~5번이 필요 없어요. PC에서 만든 주소와 비밀번호만 넣으면 돼요 (카톡 「나와의 채팅」으로 보내 두면 편해요).'),
           el('div', { class: 'lock' }, '🔒 할 일은 내 드라이브의 「치매노트-백업.json」 한 파일에만 들어가고, 다른 곳으로는 안 보내요. 주소와 비밀번호를 아는 사람은 내 할 일을 볼 수 있으니 남에게 보내지 마세요.'))),
       el('details', { class: 'card moreset', open: !!state.moreOpen, ontoggle: (e) => { state.moreOpen = e.currentTarget.open; } },
-        el('summary', {}, el('b', {}, '더보기'), el('small', {}, '파일로 옮기기 · 업데이트' + (dv ? ' · 연결 정보' : ''))),
+        el('summary', {}, el('b', {}, '더보기'), el('small', {}, '파일로 옮기기 · 다른 방 정리' + (dv ? ' · 연결 정보' : ''))),
         more('📁 파일로 옮기기',
-          el('p', { class: 'cdesc' }, `드라이브 없이 옮기거나 따로 보관할 때 써요. 지금 할 일 ${state.items.length}개. 불러오면 지금 할 일과 합쳐요.`),
+          lines('드라이브 연동 없이 파일로 저장하고 불러와요.', '불러오면 지금 할 일과 합쳐요.'),
           el('div', { class: 'duo' },
             el('button', { class: 'btn sec', onclick: saveFile }, '파일로 저장'),
             el('button', { class: 'btn sec', onclick: () => picker.click() }, '파일 불러오기'))),
-        more('⬆️ 업데이트',
-          el('p', { class: 'cdesc' }, `지금 v${VERSION}. 새 버전은 템퍼몽키가 하루에 한 번쯤 알아서 받아요. 바로 받고 싶으면 아래 버튼.`),
-          el('div', { class: 'duo one' }, el('button', { class: 'btn sec', onclick: openUpdate }, '업데이트하기'))),
         (() => { // 🧹 다른 방 할 일 정리: 그만둔 방 약속이 쌓이지 않게
           const here = roomKey(), others = state.items.filter((i) => i.room !== here);
           const rooms = new Set(others.map((i) => i.room)).size;
           return more('🧹 다른 방 할 일 정리',
-            el('p', { class: 'cdesc' }, others.length ? `이 방 말고 ${rooms}개 방에 할 일 ${others.length}개가 남아 있어요. 그 방에 다시 가면 최근 대화에서 다시 찾아요.` : '다른 방에 남은 할 일이 없어요.'),
+            lines('다른 채팅방의 약속·미션·일정을 전부 지워요. (되돌릴 수 없어요.)', '✨ 저장 파일과 드라이브 연동이 가벼워져요.',
+              others.length ? `📋 지금 다른 방 ${rooms}개 · 할 일 ${others.length}개` : '📋 지금은 다른 방에 남은 할 일이 없어요.'),
             others.length > 0 && el('div', { class: 'duo one' }, el('button', { class: 'btn sec', onclick: () => clearOtherRooms(others, rooms) }, `다른 방 할 일 ${others.length}개 지우기`)));
         })(),
         dv && !editing && more('☁️ 드라이브 연결 정보',
           el('div', { class: 'duo one' }, el('button', { class: 'btn sec', onclick: () => { state.driveEdit = true; render(); } }, '주소·비밀번호 고치기')))),
-      el('div', { class: 'ver' }, `치매 노트 v${VERSION} · PC 단축키 Alt+P`),
+      el('div', { class: 'ver' }, `치매 노트 v${VERSION}`,
+        footVer && newerThan(footVer, VERSION) && el('button', { class: 'vup', title: `새 버전 v${footVer}`, onclick: openUpdate }, `v${footVer} 업데이트`)),
     ), picker);
+    checkFootVer();
   }
 
   // ❓ 도움말: 뭐 하는 건지, 기능마다 왜·어떻게
@@ -2050,9 +2069,9 @@
     body.append(el('div', { class: 'tools' }, el('div', { class: 'card' },
       el('p', { class: 'hintro' }, '크랙 롤플 중에 캐릭터와 한 ', el('b', {}, '약속'), ', 받은 ', el('b', {}, '미션'), ', 다가오는 ', el('b', {}, '행사'), '를 대화에서 찾아서 날짜별 할 일로 모아줘요. 대화가 길어져도 나도, AI도 안 까먹게요.'),
       item('🔎', '알아서 찾아줘요',
-        p(why('언제'), 'AI 답이 다 나오면 최근 대화를 읽고 🤝 약속 · 🎯 미션 · 📌 일정을 넣어요. 새로 찾으면 📧 버튼에 빨간 점이 떠요.'),
+        p(why('언제'), 'AI 답이 다 나오면 최근 대화를 읽고 💌 약속 · 🎯 미션 · 📌 일정을 넣어요. 새로 찾으면 📧 버튼에 빨간 점이 떠요.'),
         p(why('다시'), '「🔄 다시 찾기」는 대화 전체를 처음부터 다시 읽어요.')),
-      item('🧠', 'AI한테 알려주기',
+      item('🤖', 'AI한테 알려주기',
         p(why('왜'), '대화가 길어지면 캐릭터(AI)가 예전 약속을 잊어버려요.'),
         p(why('어떻게'), '누르면 남은 약속이 한 줄로 채팅 입력창에 들어가요. 내 대사 앞이나 뒤에 붙여서 보내면 AI가 약속을 떠올려요.'),
         el('span', { class: 'ex' }, '(기억: 03.14(금) 봄 축제 / 03.15(토) 오후 2:00 도서관에서 만나기로 함)'),
@@ -2070,7 +2089,7 @@
         p('이 방 약속만 보여요. 분류 (약속·미션·일정), 캐릭터별로 걸러 볼 수 있어요.')),
       item('☁️', '폰·PC 같이 쓰기',
         p('⚙️ 설정 → 구글 드라이브를 연결하면 기기끼리 할 일이 맞춰져요.')),
-    ), el('div', { class: 'ver' }, `치매 노트 v${VERSION} · PC 단축키 Alt+P`)));
+    ), el('div', { class: 'ver' }, `치매 노트 v${VERSION}`)));
   }
 
   function renderTodo(body) {
@@ -2143,7 +2162,7 @@
           it.text && el('div', {}, '“' + it.text + '”'),
           it.memo && el('div', {}, '📝 ' + it.memo),
           el('div', {}, `${c.name}${it.who ? ' · 👤 ' + it.who : ''}${it.place ? ' · 📍 ' + it.place : ''}`),
-          !it.done && el('div', { class: 'acts' }, el('button', { onclick: () => remind([it]) }, '🧠 이것만 AI한테 알려주기')),
+          !it.done && el('div', { class: 'acts' }, el('button', { onclick: () => remind([it]) }, '🤖 이것만 AI한테 알려주기')),
         ),
       ),
       el('div', { class: 'rowacts' },

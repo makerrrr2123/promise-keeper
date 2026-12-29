@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         치매 노트 for 랙시들
 // @namespace    promise-keeper.crack
-// @version      1.1.20
+// @version      1.1.21
 // @description  캐릭터 채팅에서 유저와 캐릭터의 약속, 미션을 찾아 투두리스트로 정리해요. 이야기 속 날짜 기준. PC·아이폰·갤럭시 지원.
 // @updateURL    https://raw.githubusercontent.com/makerrrr2123/promise-keeper/main/promise-keeper.user.js
 // @downloadURL  https://raw.githubusercontent.com/makerrrr2123/promise-keeper/main/promise-keeper.user.js
@@ -21,7 +21,7 @@
 
 (() => {
   'use strict';
-  const VERSION = '1.1.20';
+  const VERSION = '1.1.21';
   const WHATS_NEW = '📝 할 일 직접 쓰기가 한 칸으로! · 🔽 바깥 누르면 노트가 아래로 접혀요 · 🛡️ 직접 쓴 할 일은 업데이트해도 안 사라져요 · 🎯 채팅방에서만 약속을 찾아요';
   if (window.__promiseKeeperLoaded) return;
   window.__promiseKeeperLoaded = true;
@@ -167,13 +167,33 @@
     return last;
   }
   let lastScanStory = null;
+  // 대화 입력칸: 대화 글은 이 위에 있음. 그 뒤(페이지 맨 끝)에 붙는 다른 확장프로그램 창·저장해 둔 옛 상태창은 안 읽음
+  function statusBlock(n) { // 그 글이 든 한 줄(블록) 전체
+    let b = n.parentElement;
+    while (b && b !== document.body && getComputedStyle(b).display.startsWith('inline')) b = b.parentElement;
+    const t = b && b !== document.body ? b.textContent : '';
+    return t.length < 400 ? t : '';
+  }
+  function chatBox() {
+    const all = [...document.querySelectorAll('textarea, [contenteditable="true"], [contenteditable=""]')]
+      .filter((n) => !(typeof host !== 'undefined' && host.contains(n)) && n.getClientRects().length && !n.closest('[role="dialog"]'));
+    return all.length ? all[all.length - 1] : null;
+  }
+  function lastBeforeChat(w) { // 입력칸 바로 앞 글부터 거꾸로 (입력칸이 없거나 앞에 글이 없으면 페이지 끝부터)
+    const c = chatBox();
+    if (c) { w.currentNode = c; const p = w.previousNode(); if (p) return p; w.currentNode = w.root; }
+    return w.lastChild();
+  }
+  const afterChat = (c, n) => !!(c && (c.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING) && !c.contains(n));
   function liveStory() {
     if (!document.body) return lastScanStory;
     const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-    let n = w.lastChild(), k = 0;
+    let n = lastBeforeChat(w), k = 0;
     while (n && k++ < 5000) {
       const v = n.nodeValue;
-      if (v.length > 8 && /[│|ㅣ]/.test(v) && !n.parentElement?.closest('script,style,noscript,template,textarea')) { const st = storyIn(v); if (st) return st; }
+      if (/[│|ㅣ]|\d{3,4}\s?[.\/\-년]\s?\d{1,2}/.test(v) && !n.parentElement?.closest('script,style,noscript,template,textarea')) {
+        const st = storyIn(v) || storyIn(statusBlock(n)); if (st) return st; // 상태창이 여러 조각(굵게·이모지)으로 나뉘어 있어도
+      }
       n = w.previousNode();
     }
     return lastScanStory;
@@ -556,14 +576,14 @@
     });
     const nodes = [];
     if (limit) {
-      let n = walker.lastChild(), chars = 0;
+      let n = lastBeforeChat(walker), chars = 0;
       while (n) {
         nodes.push(n); chars += n.nodeValue.length;
         if (chars > limit && (chars > limit * 1.6 || storyIn(n.nodeValue))) break; // 상태창에서 끊어야 날짜가 맞음
         n = walker.previousNode();
       }
       nodes.reverse();
-    } else { let n; while ((n = walker.nextNode())) nodes.push(n); }
+    } else { const c = chatBox(); let n; while ((n = walker.nextNode())) { if (afterChat(c, n)) break; nodes.push(n); } }
     for (const n of nodes) {
       let b = n.parentElement;
       while (b && b !== document.body && inline(b)) b = b.parentElement;
@@ -791,7 +811,9 @@
     const k = roomKey(), cur = state.storyByRoom[k];
     if (cur && cur.date === s.date && cur.time === s.time) return;
     state.storyByRoom[k] = s; sset(KEY_STORY, state.storyByRoom);
+    storyMoved = true; // 📖 날짜·장소가 바뀌었으니 머리줄도 다시 그리기
   }
+  let storyMoved = false;
   // 내 캐릭터 이름: 직접 넣은 값, 없으면 "OO의 호감도" 같은 줄에서 추측
   // 내 캐릭터 이름 자동 추적 (방마다 대화 로그에서)
   //  1) "OO의 호감도"  2) 캐릭터가 아닌 사람의 "OO의 미션"  3) 지문에 자주 나오는데 대사는 안 하는 이름
@@ -1052,6 +1074,10 @@
     .form .btns { align-items: center; gap: 6px; } .form .btns .sp { flex: 1; }
     .form .btn { flex: none; height: 34px; font-size: 13.5px; padding: 0 16px; border-radius: 10px; }
     .form .btn.del { padding: 0 6px; }
+    .form .fhead { display: flex; align-items: center; gap: 6px; }
+    .form .fhead .ft { flex: 1; min-width: 0; }
+    .form .fhead .btn { height: 30px; font-size: 13px; padding: 0 14px; border-radius: 9px; }
+    .form .fhead .btn.del { padding: 0 8px; }
     .nhelp { background: #fff; border: 1px dashed #e3c2cd; border-radius: 12px; padding: 10px 12px; display: grid; gap: 8px; font-size: 12.5px; }
     .nhelp[hidden] { display: none; }
     .nhex { white-space: pre-line; line-height: 1.6; color: #77777f; }
@@ -1275,8 +1301,9 @@
       // 폰: 늘 보이는 화면 맨 위에 붙임 → 키보드는 아래, 로그는 가운데 (키보드 높이 짐작 안 함)
       panel.classList.add('attop');
       const h = vv ? vv.height : innerHeight;
-      const k = writingNow() ? (state.formTall ? 0.86 : 0.62) : 0.8;
-      setPanelCss(`--pk-top:${Math.round(vv ? vv.offsetTop : 0)}px;max-height:${Math.round(h * k)}px;`);
+      // 쓰는 중: 기본은 작게(글 칸까지, 로그 보면서 쓰기) · 누르면 목록 크기만큼
+      const mh = writingNow() ? (state.formTall ? Math.min(h * 0.86, 390) : Math.min(h * 0.62, 236)) : h * 0.8;
+      setPanelCss(`--pk-top:${Math.round(vv ? vv.offsetTop : 0)}px;max-height:${Math.round(mh)}px;`);
       placeToast();
       return;
     }
@@ -1432,10 +1459,13 @@
   // 턴이 지났는지: 상태창 줄이 바뀌면 한 턴. 상태창 없는 방은 내가 메시지를 보내면 한 턴
   function statusSig() {
     const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-    let n = w.lastChild(), k = 0;
+    let n = lastBeforeChat(w), k = 0;
     while (n && k++ < 5000) {
       const v = n.nodeValue;
-      if (v.length > 8 && /[│|ㅣ]/.test(v) && !host.contains(n.parentElement) && !n.parentElement?.closest('script,style,noscript,template,textarea') && storyIn(v)) return v.trim().slice(0, 200);
+      if (/[│|ㅣ]|\d{3,4}\s?[.\/\-년]\s?\d{1,2}/.test(v) && !host.contains(n.parentElement) && !n.parentElement?.closest('script,style,noscript,template,textarea')) {
+        if (v.length > 8 && storyIn(v)) return v.trim().slice(0, 200);
+        const bt = statusBlock(n); if (storyIn(bt)) return bt.trim().slice(0, 200);
+      }
       n = w.previousNode();
     }
     return '';
@@ -2154,14 +2184,12 @@
       toast(isNew ? '할 일에 넣었어요 📧' : '고쳤어요');
     };
     return el('div', { class: 'form' },
-      el('div', { class: 'fhead' }, isNew ? '＋ 할 일 넣기' : '✏️ 할 일 고치기'),
+      el('div', { class: 'fhead' }, el('span', { class: 'ft' }, isNew ? '＋ 할 일 넣기' : '✏️ 할 일 고치기'), // 취소·넣기는 제목 옆에
+        !isNew && el('button', { class: 'btn del', onclick: () => { done(); removeItem(it); } }, '빼기'),
+        el('button', { class: 'btn sec', onpointerdown: (e) => e.preventDefault(), onclick: () => { done(); render(); } }, '취소'),
+        el('button', { class: 'btn pri', onpointerdown: (e) => e.preventDefault(), onclick: save }, isNew ? '넣기' : '저장')),
       pick,
       ta,
-      el('div', { class: 'btns' }, // 버튼은 글 칸 바로 아래 (예시는 그 밑, 스크롤하면 보여요)
-        !isNew && el('button', { class: 'btn del', onclick: () => { done(); removeItem(it); } }, '빼기'),
-        el('span', { class: 'sp' }),
-        el('button', { class: 'btn sec', onclick: () => { done(); render(); } }, '취소'),
-        el('button', { class: 'btn pri', onclick: save }, isNew ? '넣기' : '저장')),
       prev,
       it.text && el('div', { class: 'quote' }, el('span', {}, '원문'), it.text),
       help,
@@ -2340,7 +2368,7 @@
       const n = await collect(false, true, live);
       await tickTurn(false);
       if (live) await checkDue(); // 📅 그날 알림도 플레이 중에만
-      if (n) render(); else updateDot();
+      if (n || storyMoved) { storyMoved = false; if (!state.editingId) render(); else updateDot(); } else updateDot(); // 턴마다 📖 날짜 갱신
     };
     const idle = (fn) => (window.requestIdleCallback ? requestIdleCallback(() => fn(), { timeout: 3000 }) : setTimeout(fn, 50));
     const inInput = (t) => !!(t.nodeType === 1 ? t : t.parentElement)?.closest?.('textarea,[contenteditable="true"]');

@@ -1,11 +1,11 @@
 // ==UserScript==
 // @name         치매 노트 for 랙시들
 // @namespace    promise-keeper.crack
-// @version      1.1.34
+// @version      1.1.36
 // @description  캐릭터 채팅에서 유저와 캐릭터의 약속, 미션을 찾아 투두리스트로 정리해요. 이야기 속 날짜 기준. PC·아이폰·갤럭시 지원.
 // @updateURL    https://raw.githubusercontent.com/makerrrr2123/promise-keeper/main/promise-keeper.user.js
 // @downloadURL  https://raw.githubusercontent.com/makerrrr2123/promise-keeper/main/promise-keeper.user.js
-// @icon         data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PHJlY3Qgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0IiByeD0iMTQiIGZpbGw9IiNmZjVjOGEiLz48cmVjdCB4PSIxMSIgeT0iMTgiIHdpZHRoPSI0MiIgaGVpZ2h0PSIyOSIgcng9IjUiIGZpbGw9IiNmZmYiLz48cGF0aCBkPSJNMTMgMjFsMTkgMTQgMTktMTQiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI2ZmNWM4YSIgc3Ryb2tlLXdpZHRoPSI0IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz48L3N2Zz4=
+// @icon         data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjZmY1YzhhIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjZmY4YTVjIi8+PC9saW5lYXJHcmFkaWVudD48L2RlZnM+PHJlY3Qgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0IiByeD0iMjIiIGZpbGw9InVybCgjZykiLz48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxMiAxMikgc2NhbGUoMS42NjY3KSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmZmIiBzdHJva2Utd2lkdGg9IjEuOCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIj48cmVjdCB4PSIzIiB5PSI1LjUiIHdpZHRoPSIxOCIgaGVpZ2h0PSIxMyIgcng9IjMiLz48cGF0aCBkPSJNMy44IDcuNGw2LjMgNC45Ii8+PHBhdGggZD0iTTIwLjIgNy40bC02LjMgNC45Ii8+PHBhdGggZD0iTTEyIDE2LjRjLS4zLS4yLTMuMS0xLjktMy4xLTMuOCAwLTEgLjgtMS43IDEuNi0xLjcuNyAwIDEuMi40IDEuNS45LjMtLjUuOC0uOSAxLjUtLjkuOSAwIDEuNi43IDEuNiAxLjcgMCAxLjktMi44IDMuNi0zLjEgMy44eiIgZmlsbD0iI2ZmZiIgc3Ryb2tlPSJub25lIi8+PC9nPjwvc3ZnPg==
 // @match        https://crack.wrtn.ai/*
 // @run-at       document-idle
 // @grant        GM_getValue
@@ -22,8 +22,8 @@
 
 (() => {
   'use strict';
-  const VERSION = '1.1.34';
-  const WHATS_NEW = '💌 약속은 편지로 · 🤖 AI한테 알려주기는 로봇으로';
+  const VERSION = '1.1.36';
+  const WHATS_NEW = '📧 버튼 색은 분홍→주황으로';
   if (window.__promiseKeeperLoaded) return;
   window.__promiseKeeperLoaded = true;
 
@@ -991,12 +991,12 @@
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", "Malgun Gothic", sans-serif; }
     button { font: inherit; }
     .fab { position: fixed; pointer-events: auto; width: 40px; height: 40px; border-radius: 14px; border: none; color: #fff;
-      background: linear-gradient(145deg, #ff8aa8 0%, #ff5c8a 45%, #b45cf0 100%);
-      display: grid; place-items: center; box-shadow: 0 4px 14px rgba(214,51,100,.35), inset 0 1px 0 rgba(255,255,255,.35); cursor: pointer; padding: 0;
+      background: linear-gradient(135deg, #ff5c8a, #ff8a5c);
+      display: grid; place-items: center; box-shadow: 0 4px 14px rgba(255,92,138,.35), inset 0 1px 0 rgba(255,255,255,.35); cursor: pointer; padding: 0;
       transition: transform .12s, box-shadow .12s;
       -webkit-tap-highlight-color: transparent; touch-action: none; user-select: none; -webkit-user-select: none; }
     .fab svg { width: 22px; height: 22px; display: block; }
-    @media (hover:hover) { .fab:hover { transform: translateY(-1px); box-shadow: 0 6px 18px rgba(214,51,100,.42), inset 0 1px 0 rgba(255,255,255,.35); } }
+    @media (hover:hover) { .fab:hover { transform: translateY(-1px); box-shadow: 0 6px 18px rgba(255,92,138,.42), inset 0 1px 0 rgba(255,255,255,.35); } }
     .fab:active { transform: scale(.94); }
     .fab.drag { transform: scale(1.12); box-shadow: 0 8px 22px rgba(0,0,0,.35); cursor: grabbing; }
     .cnt { position: absolute; top: -5px; right: -5px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;

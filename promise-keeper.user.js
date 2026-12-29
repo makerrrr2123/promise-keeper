@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         치매 노트 for 랙시들
 // @namespace    promise-keeper.crack
-// @version      1.1.23
+// @version      1.1.26
 // @description  캐릭터 채팅에서 유저와 캐릭터의 약속, 미션을 찾아 투두리스트로 정리해요. 이야기 속 날짜 기준. PC·아이폰·갤럭시 지원.
 // @updateURL    https://raw.githubusercontent.com/makerrrr2123/promise-keeper/main/promise-keeper.user.js
 // @downloadURL  https://raw.githubusercontent.com/makerrrr2123/promise-keeper/main/promise-keeper.user.js
@@ -21,8 +21,8 @@
 
 (() => {
   'use strict';
-  const VERSION = '1.1.23';
-  const WHATS_NEW = '📝 할 일 직접 쓰기가 한 칸으로! · 🔽 바깥 누르면 노트가 아래로 접혀요 · 🛡️ 직접 쓴 할 일은 업데이트해도 안 사라져요 · 🎯 채팅방에서만 약속을 찾아요';
+  const VERSION = '1.1.26';
+  const WHATS_NEW = '📜 옛 로그 구경할 땐 조용히 · 지금 턴 약속만 챙겨요';
   if (window.__promiseKeeperLoaded) return;
   window.__promiseKeeperLoaded = true;
 
@@ -166,7 +166,10 @@
     }
     return last;
   }
-  let lastScanStory = null;
+  let lastScanStory = null, lastLines = [];
+  // 📜 옛 대화 안 읽기: 방에 들어와 처음 훑을 때만 보이는 대화를 다 읽고, 그 뒤엔 새 턴만.
+  // 위로 스크롤해서 불러온 옛 대화의 약속은 안 넣음 (필요하면 드래그로 직접)
+  let scanGuard = null; // { room, since: 처음 훑을 때 가장 늦은 상태창 시각, anchor: 지난번 마지막 줄 }
   // 대화 입력칸: 대화 글은 이 위에 있음. 그 뒤(페이지 맨 끝)에 붙는 다른 확장프로그램 창·저장해 둔 옛 상태창은 안 읽음
   function statusBlock(n) { // 그 글이 든 한 줄(블록) 전체
     let b = n.parentElement;
@@ -651,11 +654,12 @@
     const fallback = { date: realToday(), time: '', loc: '' };
     let base = null;
     const out = [], seen = new Set();
+    let curAt = '', curLi = 0; // 이 줄이 나온 턴의 상태창 시각 · 몇 번째 줄인지 (옛 대화 거르기용)
     const push = (it) => {
       if (!it) return;
       const k = keyOf(it);
       if (seen.has(k)) return;
-      seen.add(k); out.push(it);
+      seen.add(k); it._at = curAt; it._li = curLi; out.push(it);
     };
     const rejected = [], byes = [];
     // 📌 상태창 🚩 목표의 행사 이름 (예: "봄 축제 준비" → 축제). 대사에 날짜와 같이 나오면 일정으로 한 번만
@@ -680,6 +684,7 @@
         const rawLine = lines[li];
         const lineStory = storyIn(rawLine);
         if (lineStory) { base = lineStory; continue; } // 상태창 줄은 날짜·장소만 읽고 넘김
+        curLi = li; curAt = base ? `${base.date} ${base.time || ''}`.trim() : '';
         if (headless && !base) continue;
         const b = base || fallback;
         const trimmed = rawLine.trim();
@@ -749,6 +754,7 @@
       }
     }
     if (base) lastScanStory = base;
+    lastLines = lines;
     state.rejected = rejected; state.byes = byes;
     state.candidates = out.reverse().slice(0, 60);
     const s = liveStory() || base;
@@ -796,10 +802,10 @@
 
   const state = {
     items: [], storyByRoom: {}, meByRoom: {}, dismissed: {},
-    open: false, scope: 'room', cat: 'all',
+    open: false, cat: 'all',
     expandedId: null, editingId: null, draft: null, showDone: false,
     candidates: [], rejected: [], byes: [], theme: 'system', unread: {}, updated: '',
-    view: 'list', who: '', showPast: false, turnSig: {}, alerted: {}, chatRooms: {}, remote: null, newVer: '', deleted: {}, drive: null, driveBusy: false, driveEdit: false,
+    view: 'list', who: '', showPast: false, turnSig: {}, alerted: {}, chatRooms: {}, remote: null, newVer: '', deleted: {}, drive: null, driveBusy: false, driveEdit: false, moreOpen: false,
   };
   async function load() {
     const old = Date.now() - 120 * 86400000; // 지운 기록은 넉 달만
@@ -1066,8 +1072,6 @@
     .info { display: flex; align-items: center; gap: 8px; padding: 0 14px 7px; font-size: 12px; color: #888; min-width: 0; }
     .info .st { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .info .me { flex: none; max-width: 46%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-decoration: none; }
-    .seg.scope { margin-left: 0; margin-right: 2px; }
-    .seg.scope button { padding: 3px 9px; font-size: 12px; }
     .filters { display: flex; gap: 5px; padding: 2px 12px 8px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid #f0f0f0; }
     .filters::-webkit-scrollbar { display: none; }
     .filters.more-r { -webkit-mask-image: linear-gradient(to right, #000 86%, transparent); mask-image: linear-gradient(to right, #000 86%, transparent); }
@@ -1189,6 +1193,17 @@
     .ibtn { display: inline-flex; align-items: center; height: 28px; padding: 0 10px; border-radius: 8px; border: 1px solid #e3e3e9; background: #f6f6f8; color: #222; font-size: 12.5px; font-weight: 700; cursor: pointer; vertical-align: middle; }
     .lock { font-size: 12px; color: #8a8a93; line-height: 1.55; padding: 10px 12px; background: #f6f6f8; border-radius: 10px; margin-bottom: 12px; }
     .ver { text-align: center; font-size: 12px; color: #a3a3ab; padding: 16px 0 6px; }
+    .duo.one { grid-template-columns: minmax(0, 1fr); }
+    details.card.moreset { padding-bottom: 4px; }
+    details.card.moreset > summary { list-style: none; display: flex; align-items: baseline; gap: 8px; min-height: 24px; padding-bottom: 10px; cursor: pointer; }
+    details.card.moreset > summary::-webkit-details-marker { display: none; }
+    details.card.moreset > summary b { font-size: 15px; font-weight: 800; flex: none; }
+    details.card.moreset > summary small { flex: 1; min-width: 0; font-size: 12px; color: #9a9aa3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    details.card.moreset > summary::after { content: '›'; color: #b8b8c0; font-size: 20px; line-height: 1; transition: transform .15s; }
+    details.card.moreset[open] > summary::after { transform: rotate(90deg); }
+    .msec { border-top: 1px solid #f0f0f3; padding-top: 12px; }
+    .msec .mh { display: block; font-size: 14px; font-weight: 700; }
+    :host(.dark) .msec { border-top-color: #303036; }
     .sw { position: relative; flex: none; width: 46px; height: 28px; border-radius: 14px; border: none; background: #d9d9de; cursor: pointer; padding: 0; transition: background .15s; }
     .sw::after { content: ''; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); transition: transform .15s; }
     .sw.on { background: #ff5c8a; } .sw.on::after { transform: translateX(18px); }
@@ -1278,7 +1293,8 @@
     const pr = state.open && !panel.hidden ? panel.getBoundingClientRect() : null;
     const ft = pr && panel.querySelector('.foot');
     const o = toastEl.style.opacity;
-    toastEl.style.cssText = (pr ? `left:${pr.left + pr.width / 2}px;bottom:${innerHeight - pr.bottom + (ft ? ft.offsetHeight : 0) + 10}px;max-width:${pr.width - 24}px;` : '') + `opacity:${o || 1};`;
+    const top = pr && panel.classList.contains('attop'); // 폰: 노트가 위에 붙어 있으면 알림은 노트 바로 아래
+    toastEl.style.cssText = (pr ? `left:${pr.left + pr.width / 2}px;` + (top ? `top:${Math.round(pr.bottom + 8)}px;bottom:auto;` : `bottom:${innerHeight - pr.bottom + (ft ? ft.offsetHeight : 0) + 10}px;`) + `max-width:${pr.width - 24}px;` : '') + `opacity:${o || 1};`;
   }
   function toast(msg, action, ms) {
     toastEl.replaceChildren(msg, ...(action ? [el('button', { class: 'undo', onclick: async (e) => { e.stopPropagation(); toastEl.hidden = true; await action.fn(); } }, action.label)] : []));
@@ -1387,7 +1403,7 @@
 
   /* ---------- 공통 ---------- */
   function scoped() {
-    let list = state.scope === 'room' ? state.items.filter((i) => i.room === roomKey()) : state.items.slice();
+    let list = state.items.filter((i) => i.room === roomKey()); // 이 방 약속만 (다른 방 건 그 방에서)
     if (state.cat !== 'all') list = list.filter((i) => i.cat === state.cat);
     if (state.who && list.some((i) => i.who === state.who)) list = list.filter((i) => i.who === state.who); // 👤 캐릭터별
     return list;
@@ -1509,22 +1525,6 @@
     const a = ticked ? turnPassed(room) : 0;
     const b = autoCheck(room);
     if (a || b) { await persist(); if (!state.editingId) render(); updateBadge(); }
-  }
-
-  /* ---------- 📅 그날 알림: 이야기 속 날짜가 약속한 날이 되면 ---------- */
-  async function checkDue() {
-    const room = roomKey(), today = todayOf(room);
-    const due = state.items.filter((i) => i.room === room && !i.done && i.date === today).sort(byWhen);
-    const seen = new Set(state.alerted[room] || []);
-    const fresh = due.filter((i) => !seen.has(i.id));
-    if (!fresh.length) return 0;
-    state.alerted[room] = [...seen, ...fresh.map((i) => i.id)].slice(-300);
-    await sset(KEY_ALERT, state.alerted);
-    if (!state.open) { state.unread[room] = (state.unread[room] || 0) + fresh.length; await sset(KEY_UNREAD, state.unread); }
-    const f = fresh[0];
-    toast(`📅 오늘 할 일 · ${f.time ? fmtTime(f.time) + ' ' : ''}${f.summary || autoSummary(f)}${fresh.length > 1 ? ` 외 ${fresh.length - 1}개` : ''}`, null, 5000);
-    updateDot();
-    return fresh.length;
   }
 
   /* ---------- 🧠 AI한테 알려주기: 남은 약속·미션을 입력창에 ---------- */
@@ -1795,6 +1795,15 @@
     if (!state.chatRooms[room]) { state.chatRooms[room] = 1; sset(KEY_CHATROOMS, state.chatRooms); }
     scan(manual);
     const known = new Set([...state.items.filter((i) => i.room === room).map((i) => i.srcKey || keyOf(i)), ...(state.dismissed[room] || [])]);
+    // 처음 훑기면 다 받고, 그 뒤엔 새 턴에서 나온 것만 (「다시 찾기」는 전체)
+    const g = !manual && scanGuard && scanGuard.room === room ? scanGuard : null;
+    const ai = g && g.anchor ? lastLines.lastIndexOf(g.anchor) : -1;
+    const isFresh = (c) => {
+      if (!g) return true;
+      if (c._at && g.since) return c._at >= g.since; // 상태창 있는 방: 처음 본 마지막 턴보다 앞선 턴이면 옛 대화
+      if (chatReversed) return live; // 상태창 없고 거꾸로 쌓이는 화면: 플레이 중일 때만
+      return ai >= 0 && c._li > ai; // 상태창 없는 방: 지난번 마지막 줄 뒤에 새로 생긴 줄만
+    };
     const before = state.items.length;
     const still = new Set(state.candidates.map(srcKeyOf)); // 지금 규칙으로도 찾아지는 건 그대로
     state.items = state.items.filter((i) => {
@@ -1812,17 +1821,32 @@
     for (const c of state.candidates.slice().reverse()) { // 오래된 대화부터
       const k = srcKeyOf(c);
       if (known.has(k) || known.has(keyOf(c))) continue; // 이미 있거나, 내가 뺀 것
+      if (!isFresh(c)) continue; // 위로 스크롤해서 불러온 옛 대화
       known.add(k);
       const it = { id: uid(), memo: '', done: false, room, roomTitle: roomTitle(), createdAt: Date.now() + n, ...c, srcKey: k };
+      delete it._at; delete it._li;
       if (live || !quiet) it.isNew = true;
       state.items.push(it);
       n++;
     }
     if (n) await persist();
+    // 기준 잡기: 처음 훑을 땐 그때 가장 늦은 상태창 시각, 매번 마지막 줄 위치
+    const lst = latestStatus(), lastLine = lastLines[lastLines.length - 1] || '';
+    if (!scanGuard || scanGuard.room !== room) scanGuard = { room, since: lst && lst.st ? `${lst.st.date} ${lst.st.time || ''}`.trim() : '', anchor: lastLine };
+    else if (!manual && (ai >= 0 || !scanGuard.anchor)) scanGuard.anchor = lastLine; // 옛 대화만 불러온 땐 기준을 안 옮김
     if (n && quiet && live && !state.open) { state.unread[room] = (state.unread[room] || 0) + n; await sset(KEY_UNREAD, state.unread); }
     if (n && !quiet) toast(`대화에서 ${n}개 찾아서 넣었어요 📧`);
     else if (manual) toast('새로 찾은 건 없어요');
     return n;
+  }
+
+  async function clearOtherRooms(others, rooms) {
+    if (!confirm(`다른 ${rooms}개 방의 할 일 ${others.length}개를 지울까요?\n직접 쓴 할 일도 같이 지워지고, 되돌릴 수 없어요.\n지금 이 방 할 일은 그대로예요.`)) return;
+    const ids = new Set(others.map((i) => i.id)), now = Date.now();
+    state.items = state.items.filter((i) => !ids.has(i.id));
+    for (const id of ids) state.deleted[id] = now; // 폰·PC 맞출 때 다른 기기에서도 빠지게
+    await sset(KEY_DEL, state.deleted); await persist();
+    render(); toast(`다른 방 할 일 ${others.length}개를 지웠어요`);
   }
 
   async function removeItem(it) {
@@ -1877,9 +1901,6 @@
         state.view === 'list'
           ? el('div', { class: 'title' }, '📧 치매 노트', el('button', { class: 'qbtn', title: '도움말', 'aria-label': '도움말', onclick: () => { state.view = 'help'; render(); } }, '?'))
           : el('div', { class: 'title' }, el('button', { class: 'back', 'aria-label': '뒤로', onclick: () => { state.view = 'list'; render(); } }, '‹'), state.view === 'tools' ? '설정' : '치매 노트 쓰는 법'),
-        state.view === 'list' && el('span', { class: 'seg scope', role: 'radiogroup', 'aria-label': '보기 범위' },
-          ...[['room', '이 대화'], ['all', '전체 방']].map(([k, t]) => el('button', { class: state.scope === k ? 'on' : '', role: 'radio', 'aria-checked': String(state.scope === k),
-            onclick: () => { state.scope = k; render(); } }, t))),
         state.view === 'list' && el('button', { class: 'gear', title: '설정', 'aria-label': '설정', onclick: () => { state.view = 'tools'; render(); } }, '⚙️'),
         el('button', { class: 'x', 'aria-label': '닫기', onclick: (e) => { e.stopPropagation(); toggle(false); } }, '×'),
       ),
@@ -1934,7 +1955,7 @@
   }
   // 👤 캐릭터별 보기: 할 일에 나오는 캐릭터가 2명 이상이면
   function whoPills() {
-    let list = state.scope === 'room' ? state.items.filter((i) => i.room === roomKey()) : state.items;
+    let list = state.items.filter((i) => i.room === roomKey());
     if (state.cat !== 'all') list = list.filter((i) => i.cat === state.cat);
     const whos = [...new Set(list.filter((i) => !i.done && i.who).map((i) => i.who))];
     if (whos.length < 2) { state.who = ''; return null; }
@@ -1956,27 +1977,37 @@
       : el('span', { class: 'stat' }, el('i'), '연결됨');
     const card = (...kids) => el('div', { class: 'card' }, ...kids);
     const row = (title, sub, right) => el('div', { class: 'row' }, el('div', { class: 'lbl' }, el('b', {}, title), sub && el('small', {}, sub)), right);
+    const more = (title, ...kids) => el('div', { class: 'msec' }, el('b', { class: 'mh' }, title), ...kids);
+    const editing = state.driveEdit;
     body.append(el('div', { class: 'tools' },
+      // 자주 쓰는 것: 화면 → 드라이브. 나머지(파일·업데이트·연결 정보)는 「더보기」에 접어 둠
       card(
-        el('div', { class: 'ch' }, el('b', {}, '☁️ 구글 드라이브'), stat, dv && el('button', { class: 'tlink', onclick: driveTest }, '연결 확인')),
-        el('p', { class: 'cdesc' }, '폰과 PC에서 같은 할 일을 보게 맞춰줘요. 백업은 내 구글 드라이브에만 저장돼요.'),
+        el('div', { class: 'ch' }, el('b', {}, '🎨 화면')),
+        row('테마', null, el('span', { class: 'seg', role: 'radiogroup', 'aria-label': '테마' },
+          ...[['system', '시스템'], ['light', '라이트'], ['dark', '다크']].map(([k, t]) => el('button', { class: state.theme === k ? 'on' : '', role: 'radio', 'aria-checked': String(state.theme === k),
+            onclick: async () => { state.theme = k; await sset(KEY_THEME, k); applyTheme(); render(); } }, t)))),
+        row('📧 버튼 위치', fabPos ? '내가 옮긴 자리에 있어요' : '채팅 입력창 옆 기본 자리',
+          fabPos && el('button', { class: 'btn sm sec', onclick: async () => { fabPos = null; await sset(KEY_POS, null); place(); render(); toast('📧 버튼을 원래 자리로 옮겼어요'); } }, '원래 자리로'))),
+      card(
+        el('div', { class: 'ch' }, el('b', {}, '☁️ 폰·PC 같이 쓰기'), stat, dv && !editing && el('button', { class: 'tlink', onclick: driveTest }, '연결 확인')),
+        el('p', { class: 'cdesc' }, dv ? '구글 드라이브로 폰과 PC의 할 일을 맞춰요.' : '구글 드라이브를 연결하면 폰과 PC에서 같은 할 일을 봐요. 백업은 내 드라이브에만 저장돼요.'),
         dv && dv.err && el('div', { class: 'warn' }, dv.err),
-        dv && !state.driveEdit && el('div', { class: 'duo' },
+        dv && !editing && el('div', { class: 'duo' },
           el('button', { class: 'btn pri', disabled: state.driveBusy, onclick: () => driveSync(true, true) }, '드라이브에 저장'),
           el('button', { class: 'btn sec', disabled: state.driveBusy, onclick: () => driveSync(true, false) }, '드라이브에서 받기')),
-        dv && !state.driveEdit && row('알아서 맞추기', dv.last ? `노트를 열면 받고, 할 일이 바뀌면 저장해요 · ${ago(dv.last)} 맞춤` : '노트를 열면 받고, 할 일이 바뀌면 저장해요',
+        dv && !editing && row('알아서 맞추기', dv.last ? `${ago(dv.last)} 맞춤` : '노트를 열면 받고, 바뀌면 저장해요',
           el('button', { class: 'sw' + (dv.auto !== false ? ' on' : ''), role: 'switch', 'aria-checked': String(dv.auto !== false), 'aria-label': '알아서 맞추기',
             onclick: async () => { dv.auto = dv.auto === false; await saveDrive(); render(); if (dv.auto) driveSync(false); } })),
-        dv && !state.driveEdit && el('button', { class: 'row link', onclick: () => { state.driveEdit = true; render(); } }, el('div', { class: 'lbl' }, el('b', {}, '연결 정보 고치기')), el('span', { class: 'chev' }, '›')),
-        (!dv || state.driveEdit) && el('div', { class: 'stack' },
+        !dv && !editing && el('div', { class: 'duo one' }, el('button', { class: 'btn pri', onclick: () => { state.driveEdit = true; render(); } }, '연결하기')),
+        editing && el('div', { class: 'stack' },
           el('label', { class: 'fld' }, el('span', {}, '웹 앱 주소'), urlIn),
           el('label', { class: 'fld' }, el('span', {}, '비밀번호'), pwIn),
-          el('div', { class: 'btns' }, dv && el('button', { class: 'btn sec', onclick: () => { state.driveEdit = false; render(); } }, '취소'), connectBtn),
+          el('div', { class: 'btns' }, el('button', { class: 'btn sec', onclick: () => { state.driveEdit = false; render(); } }, '취소'), connectBtn),
           dv && el('button', { class: 'tlink danger', onclick: async () => {
             if (!confirm('구글 드라이브 연결을 끊을까요?\n드라이브에 있는 백업 파일은 그대로 남아요.')) return;
             state.drive = null; state.driveEdit = false; await ssetPriv(KEY_DRIVE, null); render(); toast('연결을 끊었어요');
           } }, '연결 끊기')),
-        el('details', { class: 'fold', open: !dv },
+        editing && !dv && el('details', { class: 'fold', open: true },
           el('summary', {}, '🔧 내 구글에 저장소 만들기 · 처음 한 번'),
           el('p', { class: 'cnote' }, '구글이 무료로 주는 작은 스크립트를 내 계정에 하나 올려두면, 치매 노트가 그걸 통해 드라이브에 저장해요. PC에서 하면 편해요.'),
           el('ol', { class: 'steps2' },
@@ -1988,26 +2019,25 @@
             el('li', {}, '마지막에 나오는 ', el('b', {}, '웹 앱 URL'), '(끝이 /exec)을 위 주소 칸에, 3번 비밀번호를 비밀번호 칸에 넣고 ', el('b', {}, '연결하기'), '.')),
           el('p', { class: 'cnote' }, '📱 폰은 1~5번이 필요 없어요. PC에서 만든 주소와 비밀번호만 넣으면 돼요 (카톡 「나와의 채팅」으로 보내 두면 편해요).'),
           el('div', { class: 'lock' }, '🔒 할 일은 내 드라이브의 「치매노트-백업.json」 한 파일에만 들어가고, 다른 곳으로는 안 보내요. 주소와 비밀번호를 아는 사람은 내 할 일을 볼 수 있으니 남에게 보내지 마세요.'))),
-      card(
-        el('div', { class: 'ch' }, el('b', {}, '📁 파일로 옮기기')),
-        el('p', { class: 'cdesc' }, `드라이브 없이 옮기거나 따로 보관할 때 써요. 지금 할 일 ${state.items.length}개.`),
-        el('div', { class: 'duo' },
-          el('button', { class: 'btn sec', onclick: saveFile }, '파일로 저장'),
-          el('button', { class: 'btn sec', onclick: () => picker.click() }, '파일 불러오기')),
-        el('p', { class: 'cnote' }, '불러오면 지금 할 일은 그대로 두고 합쳐요. 폰에서 저장을 누르면 공유 창이 떠요 (파일 앱·카톡·드라이브).')),
-      card(
-        el('div', { class: 'ch' }, el('b', {}, '🎨 화면')),
-        row('테마', null, el('span', { class: 'seg', role: 'radiogroup', 'aria-label': '테마' },
-          ...[['system', '시스템'], ['light', '라이트'], ['dark', '다크']].map(([k, t]) => el('button', { class: state.theme === k ? 'on' : '', role: 'radio', 'aria-checked': String(state.theme === k),
-            onclick: async () => { state.theme = k; await sset(KEY_THEME, k); applyTheme(); render(); } }, t)))),
-        row('📧 버튼 위치', fabPos ? '내가 옮긴 자리에 있어요' : '채팅 입력창 옆 기본 자리',
-          fabPos && el('button', { class: 'btn sm sec', onclick: async () => { fabPos = null; await sset(KEY_POS, null); place(); render(); toast('📧 버튼을 원래 자리로 옮겼어요'); } }, '원래 자리로'))),
-      card(
-        el('div', { class: 'ch' }, el('b', {}, '⬆️ 업데이트'), state.newVer ? el('span', { class: 'stat bad' }, el('i'), `새 버전 v${state.newVer}`) : el('span', { class: 'stat' }, el('i'), '최신 버전')),
-        el('p', { class: 'cdesc' }, `지금 v${VERSION}${state.remote && state.remote.at ? ` · ${ago(state.remote.at)} 확인` : ''}. 업데이트 알림은 꺼져 있어요. 새 버전은 템퍼몽키가 하루에 한 번쯤 알아서 받아요 · 바로 받고 싶으면 아래 버튼.`),
-        el('div', { class: 'duo' },
-          el('button', { class: 'btn sec', onclick: async (e) => { const b = e.currentTarget; b.disabled = true; b.textContent = '확인하는 중…'; const v = await checkRemote(true); toast(v ? `새 버전 v${v} 이 나왔어요` : '최신 버전이에요'); render(); } }, '새 버전 확인'),
-          el('button', { class: 'btn ' + (state.newVer ? 'pri' : 'sec'), onclick: openUpdate }, '업데이트하기'))),
+      el('details', { class: 'card moreset', open: !!state.moreOpen, ontoggle: (e) => { state.moreOpen = e.currentTarget.open; } },
+        el('summary', {}, el('b', {}, '더보기'), el('small', {}, '파일로 옮기기 · 업데이트' + (dv ? ' · 연결 정보' : ''))),
+        more('📁 파일로 옮기기',
+          el('p', { class: 'cdesc' }, `드라이브 없이 옮기거나 따로 보관할 때 써요. 지금 할 일 ${state.items.length}개. 불러오면 지금 할 일과 합쳐요.`),
+          el('div', { class: 'duo' },
+            el('button', { class: 'btn sec', onclick: saveFile }, '파일로 저장'),
+            el('button', { class: 'btn sec', onclick: () => picker.click() }, '파일 불러오기'))),
+        more('⬆️ 업데이트',
+          el('p', { class: 'cdesc' }, `지금 v${VERSION}. 새 버전은 템퍼몽키가 하루에 한 번쯤 알아서 받아요. 바로 받고 싶으면 아래 버튼.`),
+          el('div', { class: 'duo one' }, el('button', { class: 'btn sec', onclick: openUpdate }, '업데이트하기'))),
+        (() => { // 🧹 다른 방 할 일 정리: 그만둔 방 약속이 쌓이지 않게
+          const here = roomKey(), others = state.items.filter((i) => i.room !== here);
+          const rooms = new Set(others.map((i) => i.room)).size;
+          return more('🧹 다른 방 할 일 정리',
+            el('p', { class: 'cdesc' }, others.length ? `이 방 말고 ${rooms}개 방에 할 일 ${others.length}개가 남아 있어요. 그 방에 다시 가면 최근 대화에서 다시 찾아요.` : '다른 방에 남은 할 일이 없어요.'),
+            others.length > 0 && el('div', { class: 'duo one' }, el('button', { class: 'btn sec', onclick: () => clearOtherRooms(others, rooms) }, `다른 방 할 일 ${others.length}개 지우기`)));
+        })(),
+        dv && !editing && more('☁️ 드라이브 연결 정보',
+          el('div', { class: 'duo one' }, el('button', { class: 'btn sec', onclick: () => { state.driveEdit = true; render(); } }, '주소·비밀번호 고치기')))),
       el('div', { class: 'ver' }, `치매 노트 v${VERSION} · PC 단축키 Alt+P`),
     ), picker);
   }
@@ -2027,17 +2057,17 @@
         p(why('어떻게'), '누르면 남은 약속이 한 줄로 채팅 입력창에 들어가요. 내 대사 앞이나 뒤에 붙여서 보내면 AI가 약속을 떠올려요.'),
         el('span', { class: 'ex' }, '(기억: 03.14(금) 봄 축제 / 03.15(토) 오후 2:00 도서관에서 만나기로 함)'),
         p(why('하나만'), '할 일 줄을 눌러 펼치고 「이것만 AI한테 알려주기」.')),
-      item('📅', '그날 알림',
-        p('상태창 날짜가 약속한 날이 되면 「📅 오늘 할 일」 알림이 떠요. 날짜는 실제 날짜가 아니라 상태창 │2025.03.14│ 기준이에요. 그날이 지나면 저절로 체크되고 (가운뎃줄), 2턴 뒤 「완료됨」으로 들어가요.')),
+      item('📅', '날짜는 상태창 기준',
+        p('「오늘」·「내일」은 실제 날짜가 아니라 상태창 │2025.03.14│ 기준이에요. 그날이 지나면 저절로 체크돼서 아래 「끝난 것」으로 접혀요.')),
       item('☑️', '할 일 정리',
-        p('체크하면 완료, ✏️ 고치기, ✕ 빼기 (뺀 건 다시 안 들어와요 · 바로 「되돌리기」 가능). 줄을 누르면 원문이 보여요. 날짜 지난 건 아래에 접혀요.')),
+        p('체크하면 완료, ✏️ 고치기, ✕ 빼기 (뺀 건 다시 안 들어와요 · 바로 「되돌리기」 가능). 줄을 누르면 원문이 보여요. 끝난 건 아래 「✅ 끝난 것」에 한 줄로 접혀요.')),
       item('✍️', '놓친 것 넣기',
         p('채팅 문장을 드래그 (폰은 길게 눌러 선택) → 「📧 할 일로 저장」. 또는 아래 「＋ 직접 추가」.')),
       item('🙋', '내 캐릭터 이름',
         p(why('왜'), '내 캐릭터와 한 약속만 골라내려고 써요. 캐릭터끼리 한 약속은 안 넣어요.'),
         p(why('어떻게'), '방마다 대화에서 알아서 찾아요. 틀리면 위쪽 🙋 이름을 눌러 고쳐요.')),
       item('🔍', '골라 보기',
-        p('「이 대화 / 전체 방」, 분류 (약속·미션·일정), 캐릭터별로 걸러 볼 수 있어요.')),
+        p('이 방 약속만 보여요. 분류 (약속·미션·일정), 캐릭터별로 걸러 볼 수 있어요.')),
       item('☁️', '폰·PC 같이 쓰기',
         p('⚙️ 설정 → 구글 드라이브를 연결하면 기기끼리 할 일이 맞춰져요.')),
     ), el('div', { class: 'ver' }, `치매 노트 v${VERSION} · PC 단축키 Alt+P`)));
@@ -2046,8 +2076,8 @@
   function renderTodo(body) {
     if (state.editingId === 'new') body.append(editForm(state.draft || { cat: state.cat === 'all' ? 'meet' : state.cat }, true));
     const list = scoped();
-    const open = list.filter((i) => !i.done || autoFresh(i)).sort(byWhen); // 방금 저절로 체크된 건 2턴 동안 그 자리에
-    const done = list.filter((i) => i.done && !autoFresh(i)).sort(byWhen).reverse();
+    const open = list.filter((i) => !i.done).sort(byWhen);
+    const done = list.filter((i) => i.done).sort(byWhen).reverse(); // 끝난 건 (저절로 체크된 것도) 바로 아래 한 줄로
     if (!list.length && state.editingId !== 'new') {
       body.append(el('div', { class: 'empty' }, '아직 할 일이 없어요.', el('br'), '대화에서 약속이나 미션을 찾으면 여기에 바로 들어와요.', el('br'), '놓친 건 채팅 문장을 드래그(길게 눌러 선택)해서 넣어주세요.'));
       return;
@@ -2073,7 +2103,7 @@
       if (state.showPast) days(past);
     }
     if (done.length) {
-      body.append(el('button', { class: 'more', onclick: () => { state.showDone = !state.showDone; render(); } }, `${state.showDone ? '▾' : '▸'} 완료됨 ${done.length}개`));
+      body.append(el('button', { class: 'more', onclick: () => { state.showDone = !state.showDone; render(); } }, `${state.showDone ? '▾' : '▸'} ✅ 끝난 것 ${done.length}개`));
       if (state.showDone) for (const it of done) body.append(state.editingId === it.id ? editForm(it, false) : row(it));
     }
   }
@@ -2098,8 +2128,8 @@
   function row(it) {
     const c = CATS[it.cat] || CATS.meet;
     const expanded = state.expandedId === it.id;
-    const subs = [it.done && it.date ? fmtDateShort(it.date, it.dowOff) : '', it.cat === 'mission' && it.who ? '👤 ' + it.who : '', it.cat === 'mission' && it.place ? '📍 ' + it.place : '', state.scope === 'all' ? '💬 ' + (it.roomTitle || it.room) : ''].filter(Boolean);
-    return el('div', { class: 'todo' + (it.done ? ' done' : ''), title: autoFresh(it) ? '날짜가 지나서 저절로 체크됐어요 · 조금 뒤 「완료됨」으로 들어가요' : null },
+    const subs = [it.done && it.date ? fmtDateShort(it.date, it.dowOff) : '', it.cat === 'mission' && it.who ? '👤 ' + it.who : '', it.cat === 'mission' && it.place ? '📍 ' + it.place : ''].filter(Boolean);
+    return el('div', { class: 'todo' + (it.done ? ' done' : ''), title: it.autoDone ? '날짜가 지나서 저절로 체크됐어요' : null },
       el('button', { class: 'chk' + (it.done ? ' on' : ''), 'aria-label': '완료', onclick: async () => { it.done = !it.done; if (!it.done && it.autoDone) { it.autoSkip = true; delete it.autoDone; delete it.autoTurns; } it.updatedAt = Date.now(); await persist(); render(); } }, it.done ? '✓' : ''),
       el('div', { class: 'main', onclick: () => { state.expandedId = expanded ? null : it.id; render(); } },
         el('div', { class: 'line' },
@@ -2169,7 +2199,7 @@
     it.memo && `메모: ${it.memo}`,
   ].filter(Boolean).join('\n');
 
-  let blurTimer = 0;
+  let blurTimer = 0, scanAfterEdit = null;
   function editForm(it, isNew) {
     const key = isNew ? 'new' : it.id;
     const d0 = state.noteDraft && state.noteDraft.key === key ? state.noteDraft : null; // 닫았다 열어도·다시 그려져도 쓰던 글 그대로
@@ -2213,7 +2243,7 @@
     ta.addEventListener('blur', () => { clearTimeout(blurTimer); blurTimer = setTimeout(() => { noteFocused = false; place(); }, 450); }); // 「넣기」를 누르는 사이 노트가 움직이지 않게 조금 있다가
     ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); save(); } }); // PC: Ctrl+Enter 로 바로 넣기
     show();
-    const done = () => { state.editingId = null; state.draft = null; state.noteDraft = null; };
+    const done = () => { state.editingId = null; state.draft = null; state.noteDraft = null; if (scanAfterEdit) setTimeout(() => scanAfterEdit?.(), 300); };
     const save = async () => {
       r = parseNote(ta.value, base);
       if (!r.summary && !r.text && !r.date && !r.time && !r.who && !r.place && !r.memo) { toast('할 일을 적어주세요'); ta.focus(); return; } // 빈 칸으로 「넣기」 → 아무것도 안 넣음
@@ -2396,7 +2426,7 @@
     const noteSig = (sig) => { if (!sig) return; seenSigs.add(sig); if (seenSigs.size > 60) seenSigs.delete(seenSigs.values().next().value); const at = sigAt(sig); if (at > latestAt) latestAt = at; };
     const quietScan = async () => {
       if (document.hidden) { pending = true; return; } // 다른 앱·탭 보는 중이면 돌아왔을 때
-      if (state.editingId) return;
+      if (state.editingId) { scanAfterEdit = () => { scanAfterEdit = null; idle(quietScan); }; return; } // 쓰는 동안 나온 턴은 다 쓰고 나서 읽기
       pending = false;
       const room = roomKey();
       const sig = statusSig(), old = state.turnSig[room] || '';
@@ -2408,7 +2438,6 @@
       const live = !first && (Date.now() < liveUntil || Date.now() - lastSendAt < 3 * 60000);
       const n = await collect(false, true, live);
       await tickTurn(false);
-      if (live) await checkDue(); // 📅 그날 알림도 플레이 중에만
       if (n || storyMoved) { storyMoved = false; if (!state.editingId) render(); else updateDot(); } else updateDot(); // 턴마다 📖 날짜 갱신
     };
     const idle = (fn) => (window.requestIdleCallback ? requestIdleCallback(() => fn(), { timeout: 3000 }) : setTimeout(fn, 50));

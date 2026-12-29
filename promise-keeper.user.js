@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         치매 노트 for 랙시들
 // @namespace    promise-keeper.crack
-// @version      1.1.39
+// @version      1.1.40
 // @description  캐릭터 채팅에서 유저와 캐릭터의 약속, 미션을 찾아 투두리스트로 정리해요. 이야기 속 날짜 기준. PC·아이폰·갤럭시 지원.
 // @updateURL    https://raw.githubusercontent.com/makerrrr2123/promise-keeper/main/promise-keeper.user.js
 // @downloadURL  https://raw.githubusercontent.com/makerrrr2123/promise-keeper/main/promise-keeper.user.js
@@ -22,8 +22,8 @@
 
 (() => {
   'use strict';
-  const VERSION = '1.1.39';
-  const WHATS_NEW = '문장.. 학습..중..🐌';
+  const VERSION = '1.1.40';
+  const WHATS_NEW = '구글 드라이브 연결 방식이 조아메모리와 같은 방법으로 변경되었어요';
   if (window.__promiseKeeperLoaded) return;
   window.__promiseKeeperLoaded = true;
 
@@ -1692,26 +1692,29 @@
 
   /* ---------- ☁️ 구글 드라이브: 내 구글 계정의 작은 스크립트를 거쳐 내 드라이브에 파일 하나로 ---------- */
   const GAS_CODE = [
-    '// 📧 치매 노트 저장소 — 이 스크립트는 내 구글 계정 안에서만 돌아요.',
-    '// 치매 노트가 보내는 할 일 목록을 내 드라이브 「치매노트-백업.json」 에 넣고 꺼내 줘요.',
-    '// ✏️ 바로 아래 따옴표 안 글자를 내 비밀번호로 고치세요. 치매 노트 ⚙️ 설정에도 똑같이 넣어요.',
-    "const MY_PASSWORD = '이-글자를-내-비밀번호로';",
+    '// 📧 치매 노트 구글 드라이브 저장소 — script.google.com 에서 [새 프로젝트]를 만들고 원래 있던 글을 지운 뒤 이 글을 통째로 붙여 넣으세요.',
+    '// (예전 버전을 쓰고 있었다면: 같은 프로젝트에 이 글로 바꿔 붙여 넣고 저장 → [배포] → [배포 관리] → 연필 → 버전: 새 버전 → [배포]. 주소는 그대로예요)',
+    '// 1) 아래 SECRET 을 나만 아는 비밀번호로 바꾸고 저장 (Ctrl+S). 다른 줄은 그대로 두세요',
+    '// 2) 오른쪽 위 [배포] → [새 배포] → 톱니바퀴에서 유형: 웹 앱 → 다음 사용자로 실행: 나 → 액세스 권한: 모든 사용자 → [배포]',
+    '//    (처음엔 구글이 권한을 물어요: 계정 선택 → 고급 → 이동 → 허용. 내 드라이브에 백업 파일을 만들려는 거예요)',
+    '// 3) 나온 웹 앱 URL(…/exec)과 SECRET 을 치매 노트 ⚙️ 설정 → ☁️ 구글 드라이브 칸에 넣고 [연결하기]',
+    "// 내 드라이브에 '치매노트-백업.json' 파일 하나만 만들어요. 조아메모리 스크립트와는 따로예요",
+    "const SECRET = '여기를-비밀번호로-바꾸세요';",
     "const FILE_NAME = '치매노트-백업.json';",
-    '',
+    'function out_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }',
+    "function doGet() { return out_({ ok: true, app: 'chimae-note', v: 2 }); }",
     'function doPost(e) {',
-    '  let req;',
-    "  try { req = JSON.parse(e.postData.contents); } catch (err) { return out_({ ok: false, error: 'bad-request' }); }",
-    "  if (MY_PASSWORD === '이-글자를-내-비밀번호로') return out_({ ok: false, error: 'secret-not-set' });",
-    "  if (req.secret !== MY_PASSWORD) return out_({ ok: false, error: 'wrong-secret' });",
+    "  let b; try { b = JSON.parse(e.postData.contents || '{}'); } catch (err) { return out_({ ok: false, error: 'bad-request' }); }",
+    "  if (String(b.secret || '').trim() !== String(SECRET).trim()) return out_({ ok: false, error: 'wrong-secret' });",
     '  const lock = LockService.getScriptLock();',
     '  lock.waitLock(15000);',
     '  try {',
     "    const found = DriveApp.searchFiles(\"title = '\" + FILE_NAME + \"' and trashed = false\");",
     '    const file = found.hasNext() ? found.next() : null;',
-    "    if (req.action === 'ping') return out_({ ok: true, app: 'chimae-note', hasFile: !!file });",
-    "    if (req.action === 'load') return out_({ ok: true, data: file ? file.getBlob().getDataAsString('UTF-8') : '' });",
-    "    if (req.action === 'save') {",
-    "      const text = String(req.data || '');",
+    "    if (b.action === 'ping') return out_({ ok: true, app: 'chimae-note', v: 2, hasFile: !!file });",
+    "    if (b.action === 'load') return out_({ ok: true, data: file ? file.getBlob().getDataAsString('UTF-8') : '' });",
+    "    if (b.action === 'save') {",
+    "      const text = String(b.data || '');",
     "      if (text.indexOf('\"app\":\"chimae-note\"') < 0) return out_({ ok: false, error: 'bad-data' });",
     '      if (file) file.setContent(text); else DriveApp.createFile(FILE_NAME, text, MimeType.PLAIN_TEXT);',
     '      return out_({ ok: true });',
@@ -1719,10 +1722,6 @@
     "    return out_({ ok: false, error: 'unknown-action' });",
     '  } finally { lock.releaseLock(); }',
     '}',
-    '',
-    "function doGet() { return out_({ ok: true, app: 'chimae-note' }); }",
-    '',
-    'function out_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }',
     '',
   ].join('\n');
   const RE_GAS = /^https:\/\/script\.google\.com\/(?:a\/[^/]+\/)?macros\/s\/[\w-]+\/exec\/?$/;
@@ -1744,8 +1743,8 @@
   }
   function driveErrMsg(e) {
     const m = String((e && e.message) || e || '');
-    if (m === 'wrong-secret') return '비밀번호가 안 맞아요. 구글 스크립트 MY_PASSWORD 에 적은 글자와 똑같이 넣어주세요.';
-    if (m === 'secret-not-set') return '구글 스크립트의 비밀번호(MY_PASSWORD)를 아직 안 고쳤어요. 고치고 저장한 뒤 배포를 새로 해주세요.';
+    if (m === 'wrong-secret') return '비밀번호가 안 맞아요. 구글 스크립트 SECRET 따옴표 안 글자와 똑같이 넣어주세요. 스크립트를 고쳤다면 [배포 관리] → 연필 → 새 버전으로 다시 배포해야 바뀌어요. 조아메모리 주소를 넣은 건 아닌지도 봐주세요.';
+    if (m === 'secret-not-set') return '구글 스크립트 비밀번호를 아직 안 고쳤어요. ⚙️ 설정에서 스크립트 글을 새로 복사해 붙여 넣고, SECRET 만 바꾼 뒤 새 버전으로 배포해 주세요.';
     if (m === 'bad-response') return '구글 쪽 답을 못 읽었어요. 배포할 때 누가 쓸 수 있는지를 「모든 사용자」로 골랐는지 봐주세요.';
     if (m === 'network' || m === 'timeout') return '연결이 안 돼요. 인터넷이나 웹 앱 주소를 확인해 주세요.';
     return `드라이브 연결에 문제가 있어요 (${m})`;
@@ -1793,6 +1792,7 @@
     url = String(url || '').trim(); secret = String(secret || '').trim();
     if (!RE_GAS.test(url)) { toast('웹 앱 주소는 https://script.google.com/macros/s/…/exec 모양이에요', null, 4000); return false; }
     if (!secret) { toast('비밀번호를 넣어주세요'); return false; }
+    if (secret === '여기를-비밀번호로-바꾸세요') { toast('구글 스크립트 SECRET 을 나만 아는 비밀번호로 바꾸고, 그 비밀번호를 넣어주세요', null, 4500); return false; }
     const cfg = { url, secret, auto: state.drive ? state.drive.auto !== false : true, last: 0, err: '' };
     try {
       const r = await gasCall({ action: 'ping' }, cfg);
@@ -2058,16 +2058,15 @@
             state.drive = null; state.driveEdit = false; await ssetPriv(KEY_DRIVE, null); render(); toast('연결을 끊었어요');
           } }, '연결 끊기')),
         editing && !dv && el('details', { class: 'fold', open: true },
-          el('summary', {}, '🔧 내 구글에 저장소 만들기 · 처음 한 번'),
-          el('p', { class: 'cnote' }, '구글이 무료로 주는 작은 스크립트를 내 계정에 하나 올려두면, 치매 노트가 그걸 통해 드라이브에 저장해요. PC에서 하면 편해요.'),
+          el('summary', {}, '처음 연결하는 방법 (조아메모리랑 같은 방식)'),
           el('ol', { class: 'steps2' },
-            el('li', {}, el('button', { class: 'ibtn', onclick: copyGas }, '스크립트 글 복사'), ' — 저장소 역할을 하는 짧은 글이 복사돼요. 복사가 안 되는 브라우저면 .txt 파일로 받아져요.'),
-            el('li', {}, el('b', {}, 'script.google.com'), ' 에 들어가 ', el('b', {}, '새 프로젝트'), '를 만들고, 빈 화면에 있던 글은 지운 뒤 복사한 글을 붙여넣어요.'),
-            el('li', {}, '둘째 줄쯤 ', el('b', {}, 'MY_PASSWORD'), " 의 따옴표 안 글자를 내 비밀번호로 고치고 저장해요 (Ctrl+S)."),
-            el('li', {}, el('b', {}, '배포'), ' 버튼 → ', el('b', {}, '새 배포'), ' → 종류는 ', el('b', {}, '웹 앱'), '. 실행하는 사람은 ', el('b', {}, '나'), ', 쓸 수 있는 사람은 ', el('b', {}, '모든 사용자'), '로 고르고 배포해요.'),
-            el('li', {}, '구글이 "확인되지 않은 앱"이라고 하면 내가 방금 만든 스크립트라서 그래요. 내 계정 → ', el('b', {}, '고급'), ' → 프로젝트로 이동 → ', el('b', {}, '허용'), '.'),
-            el('li', {}, '마지막에 나오는 ', el('b', {}, '웹 앱 URL'), '(끝이 /exec)을 위 주소 칸에, 3번 비밀번호를 비밀번호 칸에 넣고 ', el('b', {}, '연결하기'), '.')),
-          el('p', { class: 'cnote' }, '📱 폰은 1~5번이 필요 없어요. PC에서 만든 주소와 비밀번호만 넣으면 돼요 (카톡 「나와의 채팅」으로 보내 두면 편해요).'),
+            el('li', {}, el('button', { class: 'ibtn', onclick: copyGas }, '구글 스크립트 복사'), ' 를 눌러요. 내 구글 드라이브에 백업을 받아 줄 작은 프로그램 글이 복사돼요(복사가 막히면 .txt 파일로 받아져요).'),
+            el('li', {}, '컴퓨터나 폰 브라우저에서 ', el('b', {}, 'script.google.com'), ' 에 들어가 ', el('b', {}, '새 프로젝트'), '를 눌러요.'),
+            el('li', {}, '원래 적혀 있던 글을 다 지우고, 복사한 글을 붙여 넣어요.'),
+            el('li', {}, '글 안의 ', el('b', {}, "SECRET = '여기를-비밀번호로-바꾸세요'"), ' 를 나만 아는 비밀번호로 바꾸고 저장(💾)해요.'),
+            el('li', {}, '오른쪽 위 ', el('b', {}, '배포 → 새 배포'), ' → 톱니바퀴에서 ', el('b', {}, '웹 앱'), ' → 실행: ', el('b', {}, '나'), ' · 액세스: ', el('b', {}, '모든 사용자 → 배포'), '. 처음엔 구글이 권한을 물어요(계정 선택 → 고급 → 이동 → 허용).'),
+            el('li', {}, '나온 ', el('b', {}, '웹 앱 URL'), '(…/exec로 끝나요)과 비밀번호를 위에 넣고 ', el('b', {}, '연결하기'), '를 눌러요.')),
+          el('p', { class: 'cnote' }, '📱 다른 기기는 1~5번이 필요 없어요. 처음 만든 주소와 비밀번호만 넣으면 돼요 (카톡 「나와의 채팅」으로 보내 두면 편해요).'),
           el('div', { class: 'lock' }, '🔒 할 일은 내 드라이브의 「치매노트-백업.json」 한 파일에만 들어가고, 다른 곳으로는 안 보내요. 주소와 비밀번호를 아는 사람은 내 할 일을 볼 수 있으니 남에게 보내지 마세요.'))),
       el('details', { class: 'card moreset', open: !!state.moreOpen, ontoggle: (e) => { state.moreOpen = e.currentTarget.open; } },
         el('summary', {}, el('b', {}, '더보기'), el('small', {}, '파일로 옮기기 · 다른 방 정리' + (dv ? ' · 연결 정보' : ''))),
